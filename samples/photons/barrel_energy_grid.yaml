@@ -1,0 +1,30 @@
+# Single photons into the central barrel, from 1 to 150 GeV: the energies of photons at FCC-ee
+# (up to the beam energy at the top-quark threshold).
+# The direction is uniform in phi, so that every position relative to the calorimeter's
+# azimuthal structure is sampled, and within 5 degrees of 90 degrees in theta.
+# How many events and which seed: the study's.
+
+gamma_1gev:
+  generation: {particle: gamma, energy: {value: 1, unit: GeV}, direction: &barrel {distribution: uniform, theta: [85, 95], phi: [0, 360], unit: deg}}
+  simulation: &simulation {physics.list: FTFP_BERT}
+gamma_2gev:
+  generation: {particle: gamma, energy: {value: 2, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_5gev:
+  generation: {particle: gamma, energy: {value: 5, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_10gev:
+  generation: {particle: gamma, energy: {value: 10, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_20gev:
+  generation: {particle: gamma, energy: {value: 20, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_50gev:
+  generation: {particle: gamma, energy: {value: 50, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_100gev:
+  generation: {particle: gamma, energy: {value: 100, unit: GeV}, direction: *barrel}
+  simulation: *simulation
+gamma_150gev:
+  generation: {particle: gamma, energy: {value: 150, unit: GeV}, direction: *barrel}
+  simulation: *simulation
