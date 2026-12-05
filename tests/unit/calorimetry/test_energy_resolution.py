@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from k4opt.evaluation import (
     Artifact,
+    CandidateRejected,
+    EvaluationContractError,
     EvaluationInvalid,
     EvaluationRequest,
     RoleInput,
@@ -158,3 +160,24 @@ def test_bootstrap_resamplings_that_cannot_calibrate_are_counted(
         EvaluationInvalid, match=r"bootstrap resamplings failed \(\d+ in the calibration"
     ):
         evaluator().evaluate(request_for(tmp_path, samples, {"bootstrap": 50}))
+
+
+@pytest.mark.parametrize(
+    ("energies", "message"),
+    [
+        ([0], r"positive numbers \(GeV\), got \[0\]"),
+        ([-1.0], r"positive numbers \(GeV\), got \[-1.0\]"),
+        ([10, 10], r"10 \(10gev\) name the same metric"),
+        ([45.6, 45.600001], r"name the same metric"),
+    ],
+    ids=["zero", "negative", "twice", "alike"],  # k4opt refuses an infinite setting itself
+)
+def test_reference_energies_that_name_no_metric_are_refused(
+    tmp_path: Path, evaluator: type, energies: list, message: str
+) -> None:
+    # refused as the session opens (metrics_for), before anything is simulated, and by check
+    request = request_for(tmp_path, {}, {"reference_energies": energies})
+    with pytest.raises(EvaluationContractError, match=message):
+        evaluator.metrics_for(request.settings)
+    with pytest.raises(CandidateRejected, match=message):
+        evaluator.check(request)

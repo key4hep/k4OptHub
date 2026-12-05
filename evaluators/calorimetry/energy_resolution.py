@@ -45,9 +45,16 @@ one-sided 95% upper limit is reported with it.
 from __future__ import annotations
 
 import json
+import math
 
 import numpy as np
-from k4opt.evaluation import EvaluationResult, Evaluator, Measurement, Role
+from k4opt.evaluation import (
+    EvaluationContractError,
+    EvaluationResult,
+    Evaluator,
+    Measurement,
+    Role,
+)
 
 import resolution_fit
 import sampling_calibration
@@ -59,6 +66,29 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
     """E_rec / E as a histogram, for whoever draws it: bin edges and counts."""
     counts, edges = np.histogram(ratio, bins=bins)
     return {"edges": edges.tolist(), "counts": counts.tolist()}
+
+
+def unusable(energies) -> str | None:
+    """Why ``energies`` cannot be reference energies, if they cannot: each must be a positive,
+    finite number of GeV, and name a metric of its own (45.6 and 45.600001 would not)."""
+    bad = [
+        e
+        for e in energies
+        if isinstance(e, bool) or not isinstance(e, (int, float)) or not math.isfinite(e) or e <= 0
+    ]
+    if bad:
+        return f"reference_energies must be positive numbers (GeV), got {bad}"
+    labels = [energy_label(e) for e in energies]
+    alike = sorted(
+        {
+            f"{e} ({label})"
+            for e, label in zip(energies, labels, strict=True)
+            if labels.count(label) > 1
+        }
+    )
+    if alike:
+        return f"reference_energies {', '.join(alike)} name the same metric: give each energy once"
+    return None
 
 
 def energy_label(energy: float) -> str:
@@ -91,7 +121,11 @@ class EnergyResolution(Evaluator):
 
     @classmethod
     def metrics_for(cls, settings):
-        """sigma/E from the fit at each reference energy: resolution_at_10gev, ..."""
+        """sigma/E from the fit at each reference energy: resolution_at_10gev, ...; reference
+        energies that name no metric of their own are refused as the session opens."""
+        wrong = unusable(settings["reference_energies"])
+        if wrong:
+            raise EvaluationContractError(wrong)
         return {
             (STAGE, f"resolution_at_{energy_label(e)}"): "%" for e in settings["reference_energies"]
         }
@@ -106,6 +140,9 @@ class EnergyResolution(Evaluator):
             cls.reject("window must be larger than 0.5 (standard deviations)")
         if s["min_events"] < 10:
             cls.reject("min_events must be at least 10")
+        wrong = unusable(s["reference_energies"])
+        if wrong:
+            cls.reject(wrong)
 
     def evaluate(self, request):
         s = request.settings
