@@ -62,10 +62,9 @@ import sampling_calibration
 STAGE = "analysis"
 
 
-def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
-    """E_rec / E as a histogram, for whoever draws it: bin edges and counts."""
-    counts, edges = np.histogram(ratio, bins=bins)
-    return {"edges": edges.tolist(), "counts": counts.tolist()}
+def energy_label(energy: float) -> str:
+    """``10gev``, ``45p6gev``: an energy in a metric's name."""
+    return f"{energy:g}".replace(".", "p") + "gev"
 
 
 def unusable(energies) -> str | None:
@@ -80,20 +79,55 @@ def unusable(energies) -> str | None:
         return f"reference_energies must be positive numbers (GeV), got {bad}"
     labels = [energy_label(e) for e in energies]
     alike = sorted(
-        {
-            f"{e} ({label})"
-            for e, label in zip(energies, labels, strict=True)
-            if labels.count(label) > 1
-        }
+        {f"{e} ({lb})" for e, lb in zip(energies, labels, strict=True) if labels.count(lb) > 1}
     )
     if alike:
         return f"reference_energies {', '.join(alike)} name the same metric: give each energy once"
     return None
 
 
-def energy_label(energy: float) -> str:
-    """``10gev``, ``45p6gev``: an energy in a metric's name."""
-    return f"{energy:g}".replace(".", "p") + "gev"
+def calibrate(calibration):
+    """Step 1 of the module: the sampling fraction of each layer, from the ``calibration`` events
+    of all samples together. Raises ``ValueError`` if it cannot be made."""
+    return sampling_calibration.sampling_fractions(
+        np.concatenate([c["active"] for c in calibration]),
+        np.concatenate([c["passive"] for c in calibration]),
+    )
+
+
+def measure(fractions, measurement, energies, window):
+    """Steps 2 and 3 of the module: E_rec / E_true of each sample's ``measurement`` events,
+    calibrated with ``fractions``, and the Gaussian core of its distribution."""
+    ratios = [
+        sampling_calibration.reconstruct(m["active"], fractions) / energy
+        for m, energy in zip(measurement, energies, strict=True)
+    ]
+    cores = [resolution_fit.core(r, window) for r in ratios]
+    return ratios, cores
+
+
+def resample(events, rng):
+    """As many events as ``events`` holds, drawn from it with replacement."""
+    n = len(events["active"])
+    pick = rng.integers(0, n, n)
+    return {k: v[pick] for k, v in events.items()}
+
+
+def linearity(response):
+    """The largest deviation of the response at any energy from its mean over the energies: one
+    number, or one per bootstrap replica (the energies along the last axis)."""
+    return np.max(np.abs(response / response.mean(axis=-1, keepdims=True) - 1), axis=-1)
+
+
+def spread(replicas, axis=0):
+    """The standard deviation over the bootstrap replicas: the uncertainty."""
+    return np.std(replicas, axis=axis, ddof=1)
+
+
+def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
+    """E_rec / E as a histogram, for whoever draws it: bin edges and counts."""
+    counts, edges = np.histogram(ratio, bins=bins)
+    return {"edges": edges.tolist(), "counts": counts.tolist()}
 
 
 class EnergyResolution(Evaluator):
@@ -148,133 +182,116 @@ class EnergyResolution(Evaluator):
         s = request.settings
         points = self._points(request)
         energies = np.array([p["energy"] for p in points])
-        chosen = set(map(float, s["calibration_energies"])) or set(energies.tolist())
-        unknown = chosen - set(energies.tolist())
+        calibration_energies = set(map(float, s["calibration_energies"])) or set(energies.tolist())
+        unknown = calibration_energies - set(energies.tolist())
         if unknown:
             self.invalid(f"calibration_energies {sorted(unknown)} GeV are no sample's energy")
 
-        def calibrate(calibration):
-            active = np.concatenate([c["active"] for c in calibration])
-            passive = np.concatenate([c["passive"] for c in calibration])
-            return sampling_calibration.sampling_fractions(active, passive)
-
-        def measure(fractions, evaluation):
-            cores = []
-            for point, events in zip(points, evaluation, strict=True):
-                ratio = sampling_calibration.reconstruct(events["active"], fractions)
-                cores.append(resolution_fit.core(ratio / point["energy"], s["window"]))
-            return cores
-
+        # even-numbered events calibrate, odd-numbered ones are measured
         halves = [self._halves(p, s["min_events"]) for p in points]
-        calibration = [h[0] for h, p in zip(halves, points, strict=True) if p["energy"] in chosen]
-        evaluation = [h[1] for h in halves]
+        calibration = [
+            even
+            for (even, _), p in zip(halves, points, strict=True)
+            if p["energy"] in calibration_energies
+        ]
+        measurement = [odd for _, odd in halves]
+
+        # calibration, reconstruction and resolution at each energy
         try:
             fractions = calibrate(calibration)
         except ValueError as exc:
             self.invalid(f"no calibration: {exc}")
-        cores = measure(fractions, evaluation)
+        ratios, cores = measure(fractions, measurement, energies, s["window"])
         bad = [p["sample"] for p, c in zip(points, cores, strict=True) if not c.converged]
         if bad:
             self.invalid(f"the core of the E_rec/E distribution did not converge for {bad}")
         response = np.array([c.mean for c in cores])
         resolution = np.array([c.sigma / c.mean for c in cores])
 
-        # the bootstrap: everything again on resampled events, the calibration included
+        # the bootstrap: the same again on resampled events, the calibration included
         rng = np.random.default_rng(request.seed if request.seed is not None else 0)
-
-        def resample(events):
-            pick = rng.integers(0, len(events["active"]), len(events["active"]))
-            return {k: v[pick] for k, v in events.items()}
-
-        replicas, failed = [], {"calibration": 0, "core": 0, "fit": 0}
+        failed = {"calibration": 0, "core": 0, "fit": 0}
+        boot_response, boot_resolution = [], []
         for _ in range(s["bootstrap"]):
             try:
-                sf = calibrate([resample(c) for c in calibration])
+                replica_fractions = calibrate([resample(c, rng) for c in calibration])
             except ValueError:
                 failed["calibration"] += 1
                 continue
-            replica = measure(sf, [resample(e) for e in evaluation])
+            _, replica = measure(
+                replica_fractions, [resample(m, rng) for m in measurement], energies, s["window"]
+            )
             if not all(c.converged for c in replica):
                 failed["core"] += 1
                 continue
-            replicas.append(
-                (np.array([c.sigma / c.mean for c in replica]), np.array([c.mean for c in replica]))
-            )
-        boot_resolution = np.array([r for r, _ in replicas])
-        boot_response = np.array([m for _, m in replicas])
+            boot_response.append([c.mean for c in replica])
+            boot_resolution.append([c.sigma / c.mean for c in replica])
         self._enough(s["bootstrap"], failed)
+        boot_response, boot_resolution = np.array(boot_response), np.array(boot_resolution)
         # the energies share one calibration: their resolutions are correlated, and the fit
         # takes their full covariance
         covariance = np.cov(boot_resolution.T)
         uncertainty = np.sqrt(np.diag(covariance))
 
+        # the fit of sigma/E = sqrt(a^2/E + c^2), to the measurement and to every replica
         try:
             nominal = resolution_fit.fit(energies, resolution, covariance)
         except ValueError as exc:
             self.invalid(str(exc))
-        terms = []
-        for r in boot_resolution:
+        terms = []  # (a, c) of each replica
+        for replica in boot_resolution:
             try:
-                f = resolution_fit.fit(energies, r, covariance)
+                f = resolution_fit.fit(energies, replica, covariance)
             except ValueError:
                 failed["fit"] += 1
                 continue
             terms.append((f.a, f.c))
-        terms = np.array(terms)
         self._enough(s["bootstrap"], failed)
-        sigma_a, sigma_c = terms.std(axis=0, ddof=1)
+        terms = np.array(terms)
+        sigma_a, sigma_c = spread(terms)
         correlation = float(np.corrcoef(terms.T)[0, 1])
-        # linearity: the largest deviation of the response at any energy from its mean
-        linearity = float(np.max(np.abs(response / response.mean() - 1)))
-        boot_linearity = np.max(
-            np.abs(boot_response / boot_response.mean(axis=1, keepdims=True) - 1), axis=1
-        )
 
+        def measured(metric, value, unit, uncertainty=None):
+            return Measurement(STAGE, metric, value, unit, uncertainty)
+
+        # a and c in % (a in % sqrt(GeV)), sigma/E in %
         measurements = [
-            Measurement(STAGE, "stochastic_term", 100 * nominal.a, "% sqrt(GeV)", 100 * sigma_a),
-            Measurement(STAGE, "constant_term", 100 * nominal.c, "%", 100 * sigma_c),
-            Measurement(STAGE, "stochastic_constant_correlation", correlation, "1"),
-            Measurement(STAGE, "fit_chi2_per_ndf", nominal.chi2 / max(nominal.ndf, 1), "1"),
-            Measurement(STAGE, "mean_sampling_fraction", float(np.mean(fractions)), "1"),
-            Measurement(STAGE, "linearity", linearity, "1", float(boot_linearity.std(ddof=1))),
+            measured("stochastic_term", 100 * nominal.a, "% sqrt(GeV)", 100 * sigma_a),
+            measured("constant_term", 100 * nominal.c, "%", 100 * sigma_c),
+            measured("stochastic_constant_correlation", correlation, "1"),
+            measured("fit_chi2_per_ndf", nominal.chi2 / max(nominal.ndf, 1), "1"),
+            measured("mean_sampling_fraction", float(np.mean(fractions)), "1"),
+            measured(
+                "linearity",
+                float(linearity(response)),
+                "1",
+                float(spread(linearity(boot_response))),
+            ),
         ]
-        if nominal.c_at_zero:
+        if nominal.c_at_zero:  # c not resolved: its one-sided 95% upper limit
+            limit = float(np.quantile(terms[:, 1], 0.95))
+            measurements.append(measured("constant_term_upper_limit", 100 * limit, "%"))
+        for e in s["reference_energies"]:
+            value = resolution_fit.model(e, nominal.a, nominal.c)
+            replicas = resolution_fit.model(e, *terms.T)
             measurements.append(
-                Measurement(
-                    STAGE,
-                    "constant_term_upper_limit",
-                    100 * float(np.quantile(terms[:, 1], 0.95)),
+                measured(
+                    f"resolution_at_{energy_label(e)}",
+                    100 * float(value),
                     "%",
+                    100 * float(spread(replicas)),
                 )
             )
-        for reference in s["reference_energies"]:
-            at = resolution_fit.model(np.array([reference]), *terms.T)  # every replica
-            value = float(resolution_fit.model(np.array([reference]), nominal.a, nominal.c)[0])
-            measurements.append(
-                Measurement(
-                    STAGE,
-                    f"resolution_at_{energy_label(reference)}",
-                    100 * value,
-                    "%",
-                    100 * float(at.std(ddof=1)),
-                )
-            )
-        for i, point in enumerate(points):
-            label = energy_label(point["energy"])
+        for i, e in enumerate(energies):  # diagnostics: they depend on the problem's samples
             measurements += [
-                Measurement(
-                    STAGE,
-                    f"measured_resolution_{label}",
+                measured(
+                    f"measured_resolution_{energy_label(e)}",
                     100 * resolution[i],
                     "%",
                     100 * uncertainty[i],
                 ),
-                Measurement(
-                    STAGE,
-                    f"response_{label}",
-                    response[i],
-                    "1",
-                    float(boot_response[:, i].std(ddof=1)),
+                measured(
+                    f"response_{energy_label(e)}", response[i], "1", spread(boot_response[:, i])
                 ),
             ]
 
@@ -283,31 +300,23 @@ class EnergyResolution(Evaluator):
             "per-layer sampling fractions; no electronic noise, no clustering, no correction "
             "for energy lost before the calorimeter",
             "sampling_fractions": fractions.tolist(),
-            "calibration_energies_gev": sorted(chosen),
+            "calibration_energies_gev": sorted(calibration_energies),
             "points": [
                 {
                     "sample": p["sample"],
                     "energy_gev": p["energy"],
-                    "events_calibration": len(h[0]["active"]),
-                    "events_measurement": len(h[1]["active"]),
+                    "events_calibration": len(even["active"]),
+                    "events_measurement": len(odd["active"]),
                     "events_in_core": c.count,
                     "response": c.mean,
-                    "resolution": float(r),
+                    "resolution": float(res),
                     "resolution_uncertainty": float(u),
-                    "mean_ratio": float(
-                        np.mean(sampling_calibration.reconstruct(h[1]["active"], fractions))
-                        / p["energy"]
-                    ),
-                    "distribution": distribution(
-                        sampling_calibration.reconstruct(h[1]["active"], fractions) / p["energy"]
-                    ),
-                    "rms_ratio": float(
-                        np.std(sampling_calibration.reconstruct(h[1]["active"], fractions))
-                        / p["energy"]
-                    ),
+                    "mean_ratio": float(np.mean(ratio)),
+                    "rms_ratio": float(np.std(ratio)),
+                    "distribution": distribution(ratio),
                 }
-                for p, h, c, r, u in zip(
-                    points, halves, cores, resolution, uncertainty, strict=True
+                for p, (even, odd), ratio, c, res, u in zip(
+                    points, halves, ratios, cores, resolution, uncertainty, strict=True
                 )
             ],
             "fit": {
@@ -344,12 +353,12 @@ class EnergyResolution(Evaluator):
             )
 
     def _points(self, request):
-        """Each sample's events (from ``calo.layer_energies``), with its one true energy."""
+        """Each sample's events (from ``calo.layer_energies``), with its one true energy, sorted
+        by energy."""
         points = []
         for item in request.roles["points"]:
             with np.load(item.artifacts["layers"].path) as data:
-                events = {k: data[k] for k in ("active", "passive", "energy")}
-            true = events["energy"]
+                active, passive, true = data["active"], data["passive"], data["energy"]
             if true.size == 0:
                 self.invalid(f"sample {item.sample} holds no events")
             energy = float(np.median(true))
@@ -359,9 +368,16 @@ class EnergyResolution(Evaluator):
                 {
                     "sample": item.sample,
                     "energy": round(energy, 6),
-                    "active": events["active"],
-                    "passive": events["passive"],
+                    "active": active,
+                    "passive": passive,
                 }
+            )
+        layers = sorted(
+            {p["active"].shape[1:] for p in points} | {p["passive"].shape[1:] for p in points}
+        )
+        if len(layers) > 1:
+            self.invalid(
+                f"the samples do not all have the same layers (active and passive): {layers}"
             )
         points.sort(key=lambda p: p["energy"])
         energies = [p["energy"] for p in points]
