@@ -11,8 +11,9 @@ cell ID encoding (a geometry with more modules than the encoding holds builds, b
 simulated). A geometry with an overlap or such an ID is invalid; one that DD4hep cannot build
 fails the evaluation.
 
-``overlaps`` and ``volume_ids_out_of_range`` are declared metrics (a study may constrain them);
-the ``quantities`` are reported as diagnostics, under the names the problem gives them.
+``overlaps``, ``volume_ids_out_of_range`` and each of the ``quantities`` (under the name the problem
+gives it) are declared metrics: a study may constrain them (``ECalBarrelNumPlanes`` at most some
+number, say; with a k4opt that knows ``metrics_for``).
 """
 
 from __future__ import annotations
@@ -30,6 +31,11 @@ class GeometryCheck(Evaluator):
     name, version = "geometry.check", "1"
     settings = {"overlaps_in": str, "quantities": {}, "tolerance": 0.01, "sampling": 200000}
     metrics = {("geometry", "overlaps"): "1", ("geometry", "volume_ids_out_of_range"): "1"}
+
+    @classmethod
+    def metrics_for(cls, settings):
+        """Each quantity the settings name, in its unit: a study may constrain it."""
+        return {("geometry", name): unit for name, unit in settings["quantities"].items()}
 
     def evaluate(self, request):
         s = request.settings

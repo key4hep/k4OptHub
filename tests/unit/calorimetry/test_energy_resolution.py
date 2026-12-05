@@ -61,7 +61,8 @@ def value(result, metric: str) -> tuple[float, float | None]:
 
 def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: type) -> None:
     rng = np.random.default_rng(10)
-    result = evaluator().evaluate(request_for(tmp_path, toy_samples(rng)))
+    request = request_for(tmp_path, toy_samples(rng))
+    result = evaluator().evaluate(request)
     assert result.status == "valid"
     a, sigma_a = value(result, "stochastic_term")
     c, sigma_c = value(result, "constant_term")
@@ -77,7 +78,8 @@ def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: typ
     assert abs(found - expected) < 4 * sigma
     # every metric it declares, a study may name, is measured
     returned = {(m.stage, m.metric) for m in result.measurements}
-    assert set(evaluator.metrics) <= returned
+    declared = set(evaluator.metrics) | set(evaluator.metrics_for(request.settings))
+    assert declared <= returned
 
 
 @pytest.mark.slow

@@ -26,8 +26,9 @@ It combines the samples of one particle at several energies, each measured by
 
 **Metrics a study can use** (objectives, constraints): ``stochastic_term``, ``constant_term``,
 their correlation, ``fit_chi2_per_ndf``, ``mean_sampling_fraction``, ``linearity`` (the largest
-deviation of the response at any energy from its mean) and sigma/E from the fit at 10, 45.6 and
-100 GeV (``resolution_at_10gev``, ``resolution_at_45p6gev``, ``resolution_at_100gev``). The
+deviation of the response at any energy from its mean) and sigma/E from the fit at each of the
+``reference_energies`` (``resolution_at_10gev``, ``resolution_at_45p6gev``, ... by default; with
+a k4opt that knows ``metrics_for``). The
 resolution and response measured at each sample's energy (``measured_resolution_<E>gev``,
 ``response_<E>gev``) depend on the samples of the problem: they are recorded as diagnostics.
 
@@ -70,12 +71,11 @@ class EnergyResolution(Evaluator):
     roles = {"points": Role(many=True, artifacts=("layers",))}
     settings = {
         "calibration_energies": [],  # GeV; empty: every energy
+        "reference_energies": [10.0, 45.6, 100.0],  # GeV: sigma/E from the fit is reported there
         "window": 2.0,  # the core: within +-window sigma
         "bootstrap": 200,
         "min_events": 50,  # per sample, in each half
     }
-    # sigma/E from the fit is reported at these energies (GeV), as resolution_at_10gev, ...
-    reference_energies = (10.0, 45.6, 100.0)
     metrics = {
         (STAGE, "stochastic_term"): "% sqrt(GeV)",
         (STAGE, "constant_term"): "%",
@@ -83,12 +83,18 @@ class EnergyResolution(Evaluator):
         (STAGE, "fit_chi2_per_ndf"): "1",
         (STAGE, "mean_sampling_fraction"): "1",
         (STAGE, "linearity"): "1",
-        **{(STAGE, f"resolution_at_{energy_label(e)}"): "%" for e in reference_energies},
     }
     artifacts = {
         "summary": "every energy point (with its E_rec/E distribution), the sampling fractions, "
         "the fit and the bootstrap; JSON",
     }
+
+    @classmethod
+    def metrics_for(cls, settings):
+        """sigma/E from the fit at each reference energy: resolution_at_10gev, ..."""
+        return {
+            (STAGE, f"resolution_at_{energy_label(e)}"): "%" for e in settings["reference_energies"]
+        }
 
     @classmethod
     def check(cls, request):
@@ -204,7 +210,7 @@ class EnergyResolution(Evaluator):
                     "%",
                 )
             )
-        for reference in self.reference_energies:
+        for reference in s["reference_energies"]:
             at = resolution_fit.model(np.array([reference]), *terms.T)  # every replica
             value = float(resolution_fit.model(np.array([reference]), nominal.a, nominal.c)[0])
             measurements.append(
