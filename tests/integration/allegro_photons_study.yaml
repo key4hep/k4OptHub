@@ -1,0 +1,4 @@
+schema_version: k4opt.study/v1alpha1
+problem: tests/integration/allegro_photons.yaml
+seed: 1
+events: {gamma_10gev: 5}

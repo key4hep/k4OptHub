@@ -1,0 +1,18 @@
+# The evaluators on a real detector: ALLEGRO o1_v03 as it is, a few photons. For the tests only.
+schema_version: k4opt.problem/v1alpha1
+geometry: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
+parameters:
+  inclination: {type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
+samples:
+  gamma_10gev:
+    generation: {particle: gamma, energy: {value: 10, unit: GeV}, direction: {distribution: uniform, theta: [85, 95], phi: [0, 360], unit: deg}}
+    simulation: {physics.list: FTFP_BERT}
+evaluators:
+  geometry.check:
+    implementation: evaluators/geometry/dd4hep_check.py:GeometryCheck
+    settings: {overlaps_in: ECalBarrel, quantities: {ECalBarrelNumPlanes: "1"}, sampling: 1000}
+  calo.layer_energies:
+    implementation: evaluators/calorimetry/layer_energies.py:LayerEnergies
+    stage: simulation
+    collections: {hits: ECalBarrelModuleThetaMerged}
+    settings: {cell_id_encoding: "system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10", layers: 11}
