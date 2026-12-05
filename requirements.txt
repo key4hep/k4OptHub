@@ -3,7 +3,7 @@
 # Key4hep release that setup.sh pins.
 #
 # k4opt, by commit: update it together with every study it changes the results of.
-k4opt @ git+https://github.com/key4hep/k4Opt@00ca3f33e067a9c1902ca85f46a62d7c4f8da5ed
+k4opt @ git+https://github.com/key4hep/k4Opt@1c495b4991f3b14db772bc687281c1d41b0fa4f1
 # The default strategy of k4opt optimize (numpy, PyYAML, packaging, tqdm, colorlog: from the stack)
 optuna==5.1.0
 # Development tools, with all of pre-commit's dependencies (no resolver)
