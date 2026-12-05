@@ -45,6 +45,7 @@ def unencodable(detector, subdetector: str) -> list[str]:
     field of its readout's ID encoding holds: such a geometry builds, but its hits cannot be
     told apart (Geant4 refuses it when the simulation starts)."""
     import dd4hep
+    import ROOT
 
     try:
         encoding = detector.sensitiveDetector(subdetector).readout().idSpec()
@@ -54,26 +55,50 @@ def unencodable(detector, subdetector: str) -> list[str]:
     for name, _ in encoding.fields():
         field = encoding.field(name)
         width = field.width()
-        signed = field.isSigned()
         ranges[name] = (
-            (-(1 << (width - 1)), (1 << (width - 1)) - 1) if signed else (0, (1 << width) - 1)
+            (-(1 << (width - 1)), (1 << (width - 1)) - 1)
+            if field.isSigned()
+            else (0, (1 << width) - 1)
         )
-    largest: dict[str, int] = {}
-    seen, todo = set(), [detector.detector(subdetector).placement().ptr()]
-    while todo:  # each logical volume once: its daughters carry the IDs of all its copies
-        volume = todo.pop().GetVolume()
-        if volume.GetName() in seen:
-            continue
-        seen.add(volume.GetName())
-        for i in range(volume.GetNdaughters()):
-            node = volume.GetNode(i)
-            for pair in dd4hep.PlacedVolume(node).volIDs():
-                name, value = str(pair.first), int(pair.second)
-                low, high = ranges.get(name, (value, value))
-                if not low <= value <= high:
-                    largest[name] = max(largest.get(name, value), value)
-            todo.append(node)
+    largest = out_of_range(
+        detector.detector(subdetector).placement().ptr(),
+        ranges,
+        ids=lambda node: [
+            (str(p.first), int(p.second)) for p in dd4hep.PlacedVolume(node).volIDs()
+        ],
+        daughters=lambda node: [
+            node.GetVolume().GetNode(i) for i in range(node.GetVolume().GetNdaughters())
+        ],
+        volume=lambda node: ROOT.addressof(node.GetVolume()),
+    )
     return [
         f"{name} up to {value}, but the encoding holds {ranges[name][0]}..{ranges[name][1]}"
         for name, value in sorted(largest.items())
     ]
+
+
+def out_of_range(top, ranges, ids, daughters, volume) -> dict[str, int]:
+    """The largest value of each field that leaves its range, among the IDs of ``top`` and of
+    every placement below it: ``ids(node)`` gives a placement's ``(field, value)`` pairs,
+    ``daughters(node)`` the placements inside it, ``volume(node)`` the identity of the logical
+    volume it places. Each logical volume is looked into once: its daughters carry the IDs of
+    all its copies. Fields the encoding does not hold are not checked."""
+    largest: dict[str, int] = {}
+
+    def check(node) -> None:
+        for name, value in ids(node):
+            low, high = ranges.get(name, (value, value))
+            if not low <= value <= high:
+                largest[name] = max(largest.get(name, value), value)
+
+    check(top)
+    seen, todo = set(), [top]
+    while todo:
+        node = todo.pop()
+        if volume(node) in seen:
+            continue
+        seen.add(volume(node))
+        for daughter in daughters(node):
+            check(daughter)
+            todo.append(daughter)
+    return largest
