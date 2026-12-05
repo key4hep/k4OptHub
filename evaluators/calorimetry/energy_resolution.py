@@ -86,20 +86,24 @@ def unusable(energies) -> str | None:
     return None
 
 
-def measure(calibration, measurement, energies, window):
-    """Steps 1 to 3 of the module: the sampling fractions from the ``calibration`` events of all
-    samples together, then E_rec / E_true of each sample's ``measurement`` events and the Gaussian
-    core of its distribution. Raises ``ValueError`` if the calibration cannot be made."""
-    fractions = sampling_calibration.sampling_fractions(
+def calibrate(calibration):
+    """Step 1 of the module: the sampling fraction of each layer, from the ``calibration`` events
+    of all samples together. Raises ``ValueError`` if it cannot be made."""
+    return sampling_calibration.sampling_fractions(
         np.concatenate([c["active"] for c in calibration]),
         np.concatenate([c["passive"] for c in calibration]),
     )
+
+
+def measure(fractions, measurement, energies, window):
+    """Steps 2 and 3 of the module: E_rec / E_true of each sample's ``measurement`` events,
+    calibrated with ``fractions``, and the Gaussian core of its distribution."""
     ratios = [
         sampling_calibration.reconstruct(m["active"], fractions) / energy
         for m, energy in zip(measurement, energies, strict=True)
     ]
     cores = [resolution_fit.core(r, window) for r in ratios]
-    return fractions, ratios, cores
+    return ratios, cores
 
 
 def resample(events, rng):
@@ -194,9 +198,10 @@ class EnergyResolution(Evaluator):
 
         # calibration, reconstruction and resolution at each energy
         try:
-            fractions, ratios, cores = measure(calibration, measurement, energies, s["window"])
+            fractions = calibrate(calibration)
         except ValueError as exc:
             self.invalid(f"no calibration: {exc}")
+        ratios, cores = measure(fractions, measurement, energies, s["window"])
         bad = [p["sample"] for p, c in zip(points, cores, strict=True) if not c.converged]
         if bad:
             self.invalid(f"the core of the E_rec/E distribution did not converge for {bad}")
@@ -209,15 +214,13 @@ class EnergyResolution(Evaluator):
         boot_response, boot_resolution = [], []
         for _ in range(s["bootstrap"]):
             try:
-                _, _, replica = measure(
-                    [resample(c, rng) for c in calibration],
-                    [resample(m, rng) for m in measurement],
-                    energies,
-                    s["window"],
-                )
+                replica_fractions = calibrate([resample(c, rng) for c in calibration])
             except ValueError:
                 failed["calibration"] += 1
                 continue
+            _, replica = measure(
+                replica_fractions, [resample(m, rng) for m in measurement], energies, s["window"]
+            )
             if not all(c.converged for c in replica):
                 failed["core"] += 1
                 continue
@@ -368,6 +371,13 @@ class EnergyResolution(Evaluator):
                     "active": active,
                     "passive": passive,
                 }
+            )
+        layers = sorted(
+            {p["active"].shape[1:] for p in points} | {p["passive"].shape[1:] for p in points}
+        )
+        if len(layers) > 1:
+            self.invalid(
+                f"the samples do not all have the same layers (active and passive): {layers}"
             )
         points.sort(key=lambda p: p["energy"])
         energies = [p["energy"] for p in points]

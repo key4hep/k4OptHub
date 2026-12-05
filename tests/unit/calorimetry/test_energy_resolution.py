@@ -123,8 +123,14 @@ def test_without_passive_energy_it_says_how_to_calibrate(tmp_path: Path, evaluat
             "do not all have one true energy",
         ),
         (lambda s: s.update(more=dict(s["gamma_1gev"])), "two samples have the same energy"),
+        (
+            lambda s: s["gamma_1gev"].update(
+                {k: s["gamma_1gev"][k][:, :-1] for k in ("active", "passive")}
+            ),
+            "do not all have the same layers",
+        ),
     ],
-    ids=["two energies", "mixed energies", "one energy twice"],
+    ids=["two energies", "mixed energies", "one energy twice", "different layers"],
 )
 def test_samples_that_cannot_be_measured_are_refused(
     tmp_path: Path, evaluator: type, change, message: str
