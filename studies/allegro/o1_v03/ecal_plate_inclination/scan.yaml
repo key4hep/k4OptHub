@@ -1,0 +1,18 @@
+# The inclination scan: the angles of the 2017 FCC-hh study, and ALLEGRO's nominal 50.18 deg.
+#
+#   k4opt explain   studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
+#   k4opt optimize  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 64 --output runs/scan
+
+schema_version: k4opt.study/v1alpha1
+problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
+seed: 2026
+events: {gamma_1gev: 2000, gamma_2gev: 2000, gamma_5gev: 2000, gamma_10gev: 2000, gamma_20gev: 2000, gamma_50gev: 2000, gamma_100gev: 2000, gamma_150gev: 2000}
+
+optimization:
+  parameters:
+    ecal_plate_inclination: {values: [20, 30, 40, 50, 50.18, 60]}
+  # both terms are reported for every angle; no single "best" angle is chosen from them
+  objectives:
+    - {evaluator: calo.energy_resolution, stage: analysis, metric: stochastic_term, direction: minimize}
+    - {evaluator: calo.energy_resolution, stage: analysis, metric: constant_term, direction: minimize}
+  strategy: {name: grid}
