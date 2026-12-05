@@ -1,0 +1,21 @@
+# What the studies of k4OptHub are validated with, installed without dependency resolution
+# (source setup.sh): everything else (numpy, scipy, podio, ROOT, DD4hep) comes from the
+# Key4hep release that setup.sh pins.
+#
+# k4opt, by commit: update it together with every study it changes the results of.
+k4opt @ git+https://github.com/key4hep/k4Opt@00ca3f33e067a9c1902ca85f46a62d7c4f8da5ed
+# The default strategy of k4opt optimize (numpy, PyYAML, packaging, tqdm, colorlog: from the stack)
+optuna==5.1.0
+# Development tools, with all of pre-commit's dependencies (no resolver)
+pre-commit==4.7.0
+cfgv==3.5.0
+identify==2.6.20
+nodeenv==1.12.0
+virtualenv==21.15.14
+distlib==0.4.4
+filelock==4.3.2
+platformdirs==4.14.9
+codespell==2.4.3
+pyyaml==6.0.4
+pytest-xdist==3.8.0
+execnet==2.1.2
