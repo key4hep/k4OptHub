@@ -30,3 +30,21 @@ jobs:
           python-version: "3.13"
       - run: pip install pre-commit==4.7.0
       - run: pre-commit run --all-files --show-diff-on-failure
+
+  tests:
+    # the evaluators' tests and the validation of every problem and study, with the pinned
+    # Key4hep release and k4opt of setup.sh; the statistical coverage checks every night
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cvmfs-contrib/github-action-cvmfs@v5
+      - name: Run the tests in the Key4hep container
+        env:
+          MARKERS: ${{ github.event_name == 'schedule' && 'not stack' || 'not stack and not slow' }}
+        run: |
+          docker run --rm --volume /cvmfs:/cvmfs:shared --volume "${PWD}:/workspace" \
+            --workdir /workspace -e CI=true -e MARKERS "${CONTAINER_IMAGE}" bash -c '
+            set -e
+            source setup.sh
+            python -m pytest tests -m "${MARKERS}"'
