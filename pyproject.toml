@@ -6,11 +6,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 # the Key4hep stack bundles pytest plugins that are not used here: none is loaded unless named
 addopts = "-ra --tb=short --strict-markers --strict-config --import-mode=importlib --disable-plugin-autoload"
-filterwarnings = [
-    "error",
-    # matplotlib of the Key4hep stack imports a dateutil that uses a deprecated datetime call
-    "ignore:datetime.datetime.utcfromtimestamp:DeprecationWarning:dateutil",
-]
+filterwarnings = ["error"]
 markers = [
     "stack: needs the Key4hep stack (DD4hep, ddsim, $K4GEO); skipped without it",
     "slow: statistical checks over many toy experiments (minutes)",

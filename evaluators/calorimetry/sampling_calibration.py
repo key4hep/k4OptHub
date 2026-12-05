@@ -33,7 +33,14 @@ def sampling_fractions(active: np.ndarray, passive: np.ndarray) -> np.ndarray:
             'material must be sensitive (sensitive="true" in the geometry) to measure its '
             "sampling fraction"
         )
-    return active.sum(axis=0) / total
+    fractions = active.sum(axis=0) / total
+    unusable = np.flatnonzero(~np.isfinite(fractions) | (fractions <= 0))
+    if unusable.size:
+        raise ValueError(
+            f"layer(s) {unusable.tolist()} recorded no energy in their active material: no "
+            "sampling fraction to calibrate them with"
+        )
+    return fractions
 
 
 def reconstruct(active: np.ndarray, fractions: np.ndarray) -> np.ndarray:

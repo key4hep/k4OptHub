@@ -6,7 +6,13 @@ Works for any DD4hep geometry. Settings, for ALLEGRO's ECAL barrel::
     overlaps_in: ECalBarrel                                   # the subdetector to check
     quantities: {ECalBarrelNumPlanes: "1", planeLength: mm}   # reported as metrics, in these units
 
-A geometry with an overlap is invalid; one that DD4hep cannot build fails the evaluation.
+It also checks that every volume ID placed in the subdetector fits the field of its readout's
+cell ID encoding (a geometry with more modules than the encoding holds builds, but cannot be
+simulated). A geometry with an overlap or such an ID is invalid; one that DD4hep cannot build
+fails the evaluation.
+
+``overlaps`` and ``volume_ids_out_of_range`` are declared metrics (a study may constrain them);
+the ``quantities`` are reported as diagnostics, under the names the problem gives them.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ import dd4hep_geometry
 class GeometryCheck(Evaluator):
     name, version = "geometry.check", "1"
     settings = {"overlaps_in": str, "quantities": {}, "tolerance": 0.01, "sampling": 200000}
-    metrics = {("geometry", "overlaps"): "1"}
+    metrics = {("geometry", "overlaps"): "1", ("geometry", "volume_ids_out_of_range"): "1"}
 
     def evaluate(self, request):
         s = request.settings
@@ -39,17 +45,24 @@ class GeometryCheck(Evaluator):
                 s["sampling"],
             )
             try:
-                values, overlaps = job.result()
+                values, overlaps, unencodable = job.result()
             except (RuntimeError, BrokenProcessPool) as exc:
                 self.fail(str(exc) or "DD4hep crashed while building the geometry")
 
-        measurements = [Measurement("geometry", "overlaps", len(overlaps), "1")]
+        measurements = [
+            Measurement("geometry", "overlaps", len(overlaps), "1"),
+            Measurement("geometry", "volume_ids_out_of_range", len(unencodable), "1"),
+        ]
         measurements += [
             Measurement("geometry", name, value, quantities[name]) for name, value in values.items()
         ]
+        problems = []
         if overlaps:
+            problems.append(f"{len(overlaps)} overlaps: {'; '.join(overlaps[:5])}")
+        if unencodable:
+            problems.append(f"volume IDs the readout cannot encode: {'; '.join(unencodable)}")
+        if problems:
             return EvaluationResult.invalid(
-                f"{len(overlaps)} overlaps in {s['overlaps_in']}: {'; '.join(overlaps[:5])}",
-                measurements,
+                f"{s['overlaps_in']}: {' / '.join(problems)}", measurements
             )
         return EvaluationResult.valid(measurements)

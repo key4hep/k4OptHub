@@ -71,10 +71,13 @@ def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: typ
     response, sigma_response = value(result, "response_10gev")
     assert abs(response - 1.0) < 4 * sigma_response
     assert value(result, "mean_sampling_fraction")[0] == pytest.approx(np.mean(toys.SF), rel=1e-3)
-    assert set(result.artifacts) == {"summary", "figure"}
+    assert set(result.artifacts) == {"summary"}
     expected = 100 * np.sqrt(A**2 / 45.6 + C**2)
     found, sigma = value(result, "resolution_at_45p6gev")
     assert abs(found - expected) < 4 * sigma
+    # every metric it declares, a study may name, is measured
+    returned = {(m.stage, m.metric) for m in result.measurements}
+    assert set(evaluator.metrics) <= returned
 
 
 @pytest.mark.slow
@@ -138,3 +141,18 @@ def test_calibration_energies_must_be_sample_energies(tmp_path: Path, evaluator:
     samples = toy_samples(np.random.default_rng(15), 300)
     with pytest.raises(EvaluationInvalid, match=r"calibration_energies \[30\.0\]"):
         evaluator().evaluate(request_for(tmp_path, samples, {"calibration_energies": [30.0]}))
+
+
+def test_bootstrap_resamplings_that_cannot_calibrate_are_counted(
+    tmp_path: Path, evaluator: type
+) -> None:
+    # one layer holds active energy in a single calibration event: most resamplings lose it,
+    # and the evaluation says so instead of failing without a word
+    samples = toy_samples(np.random.default_rng(16), 300)
+    for data in samples.values():
+        data["active"][:, 10] = 0
+    samples["gamma_150gev"]["active"][0, 10] = 1.0
+    with pytest.raises(
+        EvaluationInvalid, match=r"bootstrap resamplings failed \(\d+ in the calibration"
+    ):
+        evaluator().evaluate(request_for(tmp_path, samples, {"bootstrap": 50}))

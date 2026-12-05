@@ -108,3 +108,31 @@ def test_signed_and_offset_fields_are_decoded() -> None:
     cell = np.array([(3 << 5)], dtype=np.uint64)  # 0b11 in a signed 2-bit field: -1
     assert int(decode(cell, encoding["side"])[0]) == -1
     assert fields("system:0:8,x:32:-16")["x"] == (32, 16, True)
+
+
+def test_a_layer_without_active_energy_has_no_sampling_fraction() -> None:
+    active, passive = np.ones((10, 3)), np.ones((10, 3))
+    active[:, 2] = 0  # energy in the absorber only: SF = 0 would divide by zero
+    with pytest.raises(ValueError, match=r"layer\(s\) \[2\] recorded no energy in their active"):
+        sampling_calibration.sampling_fractions(active, passive)
+
+
+def test_correlated_points_are_fitted_with_their_covariance() -> None:
+    energy = np.array([1, 5, 20, 100.0])
+    truth = resolution_fit.model(energy, 0.08, 0.006)
+    sigma = truth * 0.02
+    correlated = 0.5 * np.outer(sigma, sigma) + np.diag(0.5 * sigma**2)  # 50% common
+    found = resolution_fit.fit(energy, truth, correlated)
+    assert (found.a, found.c) == (pytest.approx(0.08, rel=1e-4), pytest.approx(0.006, rel=1e-3))
+    # a common shift of every point costs less chi^2 when the points are correlated
+    shifted = truth * 1.02
+    assert (
+        resolution_fit.fit(energy, shifted, correlated).chi2
+        < resolution_fit.fit(energy, shifted, sigma).chi2
+    )
+
+
+def test_a_covariance_that_is_not_positive_definite_is_refused() -> None:
+    energy = np.array([1, 5, 20.0])
+    with pytest.raises(ValueError, match="not positive definite"):
+        resolution_fit.fit(energy, resolution_fit.model(energy, 0.08, 0.0), np.ones((3, 3)))

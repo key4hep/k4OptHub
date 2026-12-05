@@ -7,7 +7,8 @@ truncation as for a Gaussian (a Gaussian cut at +-2 sigma keeps a variance of 0.
 Gaussian distribution it is the Gaussian's sigma; tails beyond the window do not enter it.
 
 Energy dependence: sigma/E = sqrt(a^2/E + c^2), the stochastic term ``a`` (in sqrt(GeV)) and the
-constant term ``c``, fitted by least squares with the given uncertainties of each point.
+constant term ``c``, fitted by least squares with the points' uncertainties, or their full
+covariance where they are correlated.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import curve_fit
+from scipy.optimize import least_squares
 from scipy.stats import chi2, norm
 
 
@@ -80,31 +81,42 @@ class Fit:
 
 
 def fit(energy: np.ndarray, resolution: np.ndarray, uncertainty: np.ndarray) -> Fit:
-    """Fit sigma/E = sqrt(a^2/E + c^2) to ``resolution`` (fractions) at ``energy`` (GeV), each
-    point with its ``uncertainty``. Raises ``ValueError`` with fewer than 3 points or a fit that
-    does not converge."""
+    """Fit sigma/E = sqrt(a^2/E + c^2) to ``resolution`` (fractions) at ``energy`` (GeV).
+    ``uncertainty`` is each point's uncertainty, or the covariance matrix of the points when
+    they are correlated (generalized least squares). Raises ``ValueError`` with fewer than 3
+    points, an unusable covariance, or a fit that does not converge."""
     e = np.asarray(energy, dtype=float)
     r = np.asarray(resolution, dtype=float)
-    s = np.asarray(uncertainty, dtype=float)
+    given = np.asarray(uncertainty, dtype=float)
     if e.size < 3:
         raise ValueError(f"{e.size} energy points; the fit of a and c needs at least 3")
-    if not (np.all(np.isfinite(r)) and np.all(np.isfinite(s)) and np.all(s > 0)):
-        raise ValueError("every point needs a finite resolution and a positive uncertainty")
+    covariance = np.diag(given**2) if given.ndim == 1 else given
+    if not (np.all(np.isfinite(r)) and np.all(np.isfinite(covariance))):
+        raise ValueError("every point needs a finite resolution and uncertainty")
+    try:
+        whiten = np.linalg.inv(np.linalg.cholesky(covariance))  # residuals of unit covariance
+    except np.linalg.LinAlgError:
+        raise ValueError("the covariance of the points is not positive definite") from None
+
+    def residuals(p: np.ndarray) -> np.ndarray:
+        return whiten @ (r - model(e, p[0], p[1]))
+
     # start: a from the lowest energy, c from the highest
     start = [max(r[np.argmin(e)] * math.sqrt(e.min()), 1e-4), max(r[np.argmax(e)] * 0.5, 1e-5)]
+    found = least_squares(residuals, start, bounds=([0, 0], [np.inf, np.inf]), x_scale="jac")
+    if not found.success:
+        raise ValueError(f"the fit of a and c did not converge: {found.message}")
+    a, c = found.x
     try:
-        (a, c), covariance = curve_fit(
-            model, e, r, p0=start, sigma=s, absolute_sigma=True, bounds=([0, 0], [np.inf, np.inf])
-        )
-    except (RuntimeError, ValueError) as exc:
-        raise ValueError(f"the fit of a and c did not converge: {exc}") from None
-    residual = (r - model(e, a, c)) / s
-    chi_square, ndf = float(residual @ residual), int(e.size - 2)
+        parameters = np.linalg.inv(found.jac.T @ found.jac)
+    except np.linalg.LinAlgError:
+        parameters = np.full((2, 2), np.nan)
+    chi_square, ndf = float(2 * found.cost), int(e.size - 2)
     tiny = 1e-6
     return Fit(
         a=float(a),
         c=float(c),
-        covariance=np.asarray(covariance),
+        covariance=parameters,
         chi2=chi_square,
         ndf=ndf,
         p_value=float(chi2.sf(chi_square, ndf)) if ndf > 0 else math.nan,
