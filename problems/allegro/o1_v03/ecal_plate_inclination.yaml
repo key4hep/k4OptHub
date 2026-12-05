@@ -1,0 +1,67 @@
+# ALLEGRO ECAL barrel: energy resolution for photons as a function of the inclination of the
+# absorber plates (see studies/allegro/o1_v03/ecal_plate_inclination/README.md).
+#
+# Changing the inclination alone does not give a valid geometry: the number of plates and the
+# length of the 11 readout layers along the plate depend on it. The design family studied here
+# keeps the LAr gap at the inner radius, the absorber and PCB thickness, the radial extent and
+# the 11 layers (each the same fraction of the plate) fixed; geometry.set below writes these
+# rules into the geometry, and DD4hep evaluates them for each inclination.
+
+schema_version: k4opt.problem/v1alpha1
+name: allegro-ecal-plate-inclination
+
+geometry:
+  file: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
+  set:
+    # Number of plates that keeps the nominal LAr gap at the inner radius, rounded to an even
+    # number (the readout merges modules by 2). 0.1 + 0.1 + 1.2 mm are Steel_thickness,
+    # Glue_thickness and readout_thickness, which the XML defines after this constant.
+    ECalBarrelNumPlanes: 2*round(pi/asin((Pb_thickness + 0.1*mm + 0.1*mm + Sensitive_thickness + 1.2*mm)/(2*EMBarrel_rmin*cos(InclinationAngle)))/2)
+    # The LAr gap these plates leave at the inner radius (differs from the nominal by < 3 um).
+    EM_barrel.active.thickness: 2*EMBarrel_rmin*cos(InclinationAngle)*sin(pi/ECalBarrelNumPlanes) - Pb_thickness - Steel_thickness - Glue_thickness - readout_thickness
+    # Each layer keeps its nominal share of the plate length (nominal lengths in cm, from the
+    # XML of o1_v03; they add up to 57.39372 cm, the plate length at 50.18 deg).
+    EM_barrel.layers.layer[1].thickness: planeLength*2.33596/57.39372
+    EM_barrel.layers.layer[2].thickness: planeLength*4.75685/57.39372
+    EM_barrel.layers.layer[3].thickness: planeLength*4.89843/57.39372
+    EM_barrel.layers.layer[4].thickness: planeLength*5.04000/57.39372
+    EM_barrel.layers.layer[5].thickness: planeLength*5.20989/57.39372
+    EM_barrel.layers.layer[6].thickness: planeLength*5.36562/57.39372
+    EM_barrel.layers.layer[7].thickness: planeLength*5.54966/57.39372
+    EM_barrel.layers.layer[8].thickness: planeLength*5.73371/57.39372
+    EM_barrel.layers.layer[9].thickness: planeLength*5.94607/57.39372
+    EM_barrel.layers.layer[10].thickness: planeLength*6.15843/57.39372
+    EM_barrel.layers.layer[11].thickness: planeLength*6.39910/57.39372
+    # The absorbers and the PCB record their deposits, to measure each layer's sampling
+    # fraction (this changes which energy is recorded, not the detector).
+    EM_barrel.passive.inner.sensitive: true
+    EM_barrel.passive.innerMax.sensitive: true
+    EM_barrel.passive.glue.sensitive: true
+    EM_barrel.passive.outer.sensitive: true
+    EM_barrel.readout.sensitive: true
+
+parameters:
+  ecal_plate_inclination: {title: ECAL absorber inclination, type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
+
+samples: !include samples/photons/barrel_energy_grid.yaml
+
+evaluators:
+  # builds each candidate's geometry, checks the ECAL barrel for overlaps, and reports what the
+  # rules above made of the inclination
+  geometry.check:
+    implementation: evaluators/geometry/dd4hep_check.py:GeometryCheck
+    required: true
+    settings: {overlaps_in: ECalBarrel, quantities: {InclinationAngle: deg, ECalBarrelNumPlanes: "1", planeLength: mm}}
+
+  # per photon energy: the energy in the active and passive material of each layer
+  calo.layer_energies:
+    implementation: evaluators/calorimetry/layer_energies.py:LayerEnergies
+    stage: simulation
+    samples: &energies [gamma_1gev, gamma_2gev, gamma_5gev, gamma_10gev, gamma_20gev, gamma_50gev, gamma_100gev, gamma_150gev]
+    collections: {hits: ECalBarrelModuleThetaMerged}
+    settings: {cell_id_encoding: "system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10", layers: 11}
+
+  # all energies: per-layer calibration, resolution at each energy, stochastic and constant term
+  calo.energy_resolution:
+    implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
+    roles: {points: {samples: *energies, evaluator: calo.layer_energies}}
