@@ -8,9 +8,6 @@ The absorber plates and readout electrodes of the ALLEGRO noble-liquid ECAL barr
 by 50.18° with respect to the radial direction. How does the electromagnetic energy resolution
 change for other inclinations?
 
-The 2017 FCC-hh studies found the resolution to improve with the inclination between 20° and 60°
-(table below). This study asks the same question for ALLEGRO with the current Key4hep software.
-
 ## What is varied, what is kept fixed
 
 The inclination cannot be changed on its own: the number of plates and the length of the
@@ -27,17 +24,24 @@ The number of plates follows from the inclination. With it, other quantities cha
 
 | inclination | plates | plate length | LAr gap at outer radius | depth |
 | ---: | ---: | ---: | ---: | ---: |
-| 20° | 2254 | 427 mm | 1.84 mm | 22.7 X0 |
-| 30° | 2078 | 457 mm | 1.94 mm | 21.9 X0 |
+| 35° | 1964 | 477 mm | 2.01 mm | 21.2 X0 |
 | 40° | 1838 | 503 mm | 2.11 mm | 21.4 X0 |
+| 45° | 1696 | 534 mm | 2.24 mm | 21.1 X0 |
 | 50° | 1542 | 572 mm | 2.42 mm | 20.6 X0 |
 | 50.18° (ALLEGRO) | 1536 | 574 mm | 2.42 mm | 20.6 X0 |
 | 60° | 1200 | 676 mm | 3.02 mm | 19.3 X0 |
 
-(Built with DD4hep from k4geo 00-24; depth at θ = 90° from the ECAL constructor.)
+(Built with DD4hep from k4geo 00-24; depth at θ = 90° as the ECAL constructor estimates it
+from its layers.)
 
-A larger inclination therefore also means more liquid argon at large radius, less lead (−16%
-from 20° to 60°), a thinner calorimeter in radiation lengths, fewer readout channels, and a
+**Smaller inclinations cannot be simulated with this readout.** Below about 31.4° the ECAL needs
+more than 2048 plates, and the readout numbers them in an 11-bit field (`module:11`): at 20°
+(2254 plates) and 30° (2078) the plate numbers do not fit, and Geant4 refuses the geometry when
+the simulation starts. `geometry.check` reports such a candidate as invalid. Studying them needs
+a wider `module` field in k4geo.
+
+A larger inclination therefore also means more liquid argon at large radius, less lead (−12%
+from 35° to 60°), a thinner calorimeter in radiation lengths, fewer readout channels, and a
 sampling fraction that changes more with depth. The study measures the resolution of this
 design family; it does not isolate the effect of the angle alone.
 
@@ -58,20 +62,20 @@ For each inclination:
 3. **Resolution** at each energy: width of the Gaussian core of E_rec/E (iterated ±2σ window).
 4. **Fit**: σ/E = √(a²/E + c²), stochastic term a and constant term c.
 5. **Uncertainties**: everything (calibration included) repeated on 200 bootstrap resamplings.
+   The energies share one calibration, so the fit uses the full covariance of the points.
 
 This is the **simulation-level resolution of the energy deposited in the calorimeter, calibrated
 per layer**: no electronic noise, no clustering (all ECAL barrel cells are summed), and no
 correction for the energy lost in front of the calorimeter. It is not the resolution of the
 ALLEGRO reconstruction.
 
-Each candidate is also checked for overlaps in the ECAL barrel (`geometry.check`), which makes
-the candidate invalid if one is found.
+Each candidate is also checked (`geometry.check`): no overlaps in the ECAL barrel, and every plate
+number fits the readout's cell ID; otherwise the candidate is invalid.
 
 ## Checks done so far
 
 - **Geometry**: all six inclinations build and have no overlaps (TGeo, 10 µm, plus 200k random
-  points per volume). Only these six angles were checked; other angles may build but have not
-  been looked at.
+  points per volume), and their plate numbers fit the readout. Only these angles were checked.
 - **Instrumented absorbers**: with sensitive absorbers the detector simulates the same active
   energy (2000 photons at 10 GeV: mean 1.5945 vs 1.5922 GeV, core width 45.7 vs 45.1 MeV,
   KS p = 0.15; 200 photons at 100 GeV: mean 16.41 vs 16.42 GeV). Events are not identical
@@ -89,27 +93,6 @@ the candidate invalid if one is found.
 - **Evaluators**: tested on toy calorimeters with known resolution; over 40 toy experiments the
   quoted uncertainties of a and c cover the true values (pull width ≈ 1). The layer energies
   agree exactly with an independent extraction of the same files.
-
-## Historical reference
-
-A. Zaborowska et al., *Update on calorimetry*, FCC-hh detector meeting, 5 July 2017
-([slides](https://indico.cern.ch/event/650511/contributions/2653409/)), slide 6: electrons, 4 T,
-20–1250 GeV, per-layer sampling fractions (8 layers) and an upstream-material correction.
-
-| inclination | a [% √GeV] | c [%] |
-| ---: | ---: | ---: |
-| 20° | 8.25 ± 0.11 | 0.68 ± 0.01 |
-| 30° | 7.64 ± 0.11 | 0.73 ± 0.01 |
-| 40° | 7.20 ± 0.10 | 0.66 ± 0.01 |
-| 50° | 7.00 ± 0.10 | 0.60 ± 0.01 |
-| 60° | 6.76 ± 0.10 | 0.62 ± 0.01 |
-
-The FCC-hh calorimeter differs from ALLEGRO (inner radius 1.92 m, 65 cm deep, 1.4 mm Pb,
-8 layers, electrons in 4 T), and the slide's sketches suggest that the number of plates also
-changed with the angle. These numbers are a qualitative reference, not an expectation for
-ALLEGRO. The FCC-hh calorimeter paper ([arXiv:1912.09962](https://arxiv.org/abs/1912.09962))
-later states that the larger inclination lowered the constant term and left the sampling term
-unchanged.
 
 ## Running
 

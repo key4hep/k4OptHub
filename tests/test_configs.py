@@ -6,8 +6,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from k4opt import K4OptError
+from k4opt.evaluation import Declaration, load_evaluator
 from k4opt.optimization import load_study
-from k4opt.problem import read_problem
+from k4opt.problem import Criteria, Objective, read_problem
+from k4opt.problem.contract import check_bindings
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBLEMS = sorted((ROOT / "problems").rglob("*.yaml"))
@@ -26,3 +29,31 @@ def test_a_problem_is_valid(path: Path) -> None:
 def test_a_study_is_valid(path: Path) -> None:
     study = load_study(path)  # the study and its problem, as k4opt optimize reads them
     assert set(study.statistics.events) == set(study.problem.samples)
+
+
+@pytest.mark.parametrize("path", STUDIES, ids=lambda p: str(p.relative_to(ROOT)))
+def test_what_a_study_judges_by_is_measured(path: Path) -> None:
+    # k4opt's own check, as it is made when a session opens: every objective and constraint
+    # names a metric its evaluator declares
+    study = load_study(path)
+    criteria = study.criteria()  # none for a study that evaluates one candidate
+    check_bindings(
+        study.problem, declarations(study.problem), K4OptError, [criteria] if criteria else []
+    )
+
+
+def test_every_declared_metric_can_be_an_objective() -> None:
+    (path,) = [p for p in PROBLEMS if p.name == "ecal_plate_inclination.yaml"]
+    spec = read_problem(path)
+    declared = declarations(spec)
+    for binding, declaration in declared.items():
+        for stage, metric in declaration.metrics or {}:
+            objective = Objective(binding, stage, metric, "minimize")
+            check_bindings(spec, declared, K4OptError, [Criteria((objective,))])
+
+
+def declarations(spec) -> dict:
+    return {
+        entry.binding: Declaration.of(load_evaluator(str(ROOT / entry.implementation)))
+        for entry in spec.evaluators
+    }
