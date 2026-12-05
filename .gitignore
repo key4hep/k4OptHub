@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+py-venv/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+junit*.xml
+# outputs of studies and checks: never committed (publish results with `k4opt publish`)
+runs/
+generated/
+published/
