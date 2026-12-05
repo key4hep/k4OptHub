@@ -1,0 +1,10 @@
+# The whole chain at ALLEGRO's nominal inclination with few events: geometry check, simulation,
+# calibration and resolution fit. It checks that the study runs and gives sensible output; with
+# 100 photons per energy its numbers are not a measurement. About 20 minutes on 8 cores.
+#
+#   k4opt evaluate studies/allegro/o1_v03/ecal_plate_inclination/smoke.yaml --workers 8 --output runs/smoke
+
+schema_version: k4opt.study/v1alpha1
+problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
+seed: 1
+events: {gamma_1gev: 100, gamma_2gev: 100, gamma_5gev: 100, gamma_10gev: 100, gamma_20gev: 100, gamma_50gev: 100, gamma_100gev: 100, gamma_150gev: 100}
