@@ -13,7 +13,7 @@ measurements, and a README with the assumptions, the validation and the results.
 
 | Study | Question | Status |
 | --- | --- | --- |
-| [ALLEGRO ECAL absorber inclination](studies/allegro/o1_v03/ecal_plate_inclination/README.md) | How does the electromagnetic energy resolution of the ALLEGRO noble-liquid ECAL barrel change with the inclination of its absorber plates? | geometry checked; measurement in preparation |
+| [ALLEGRO ECAL absorber inclination](studies/allegro/o1_v03/ecal_plate_inclination/README.md) | How does the electromagnetic energy resolution of the ALLEGRO noble-liquid ECAL barrel change with the inclination of its absorber plates? | workflow validated at the nominal inclination; scan not yet run |
 
 ## Getting started
 

@@ -3,13 +3,9 @@ known (no DD4hep needed)."""
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "evaluators" / "geometry"))
-
-from dd4hep_geometry import out_of_range
+from dd4hep_geometry import out_of_range  # beside its evaluator, loaded by k4opt (conftest)
 
 RANGES = {"system": (0, 15), "module": (0, 2047), "layer": (0, 255)}
 

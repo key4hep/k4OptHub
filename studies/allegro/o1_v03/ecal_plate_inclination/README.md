@@ -1,6 +1,7 @@
 # ALLEGRO ECAL barrel: energy resolution vs. absorber inclination
 
-**Status:** geometry and calibration checked; full scan not yet run.
+**Status:** technically validated (geometry, calibration and the whole chain at the nominal
+inclination, at low statistics); the scan has not been run.
 
 ## Question
 
@@ -81,15 +82,19 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
   KS p = 0.15; 200 photons at 100 GeV: mean 16.41 vs 16.42 GeV). Events are not identical
   one by one: making the absorbers sensitive splits the PCB into one volume per layer, which
   changes the Geant4 stepping.
-- **Per-layer calibration matters**: at 10 GeV, one sampling fraction for all layers gives
-  σ/E = 3.5%, per-layer sampling fractions 2.3%. Showers that start late deposit ~10% more
+- **Per-layer calibration matters**: at 10 GeV (2000 photons, calibration and measurement on
+  separate halves), one sampling fraction for all layers gives σ/E = 3.5%, per-layer sampling
+  fractions 2.2%. Showers that start late deposit ~10% more
   active energy, because the sampling fraction grows with depth (0.137 in layer 1 to 0.187 in
   layer 10); per-layer calibration corrects for this.
 - **Sampling fractions** depend on energy (layer 10: 0.183 at 10 GeV, 0.193 at 100 GeV) and
   are 1–7% higher than the values in FCC-config's `run_digi_reco.py`, whose derivation is not
   documented. Not adjusted; open question below.
-- **Response**: about 0.90 at 10 GeV (energy lost in front of the calorimeter and leakage; not
-  corrected).
+- **Response**: 0.95–0.97 of the photon energy at every energy with the calibration of all
+  energies together (the energy lost in front of the calorimeter and leaking out of it is not
+  corrected for).
+- **Every inclination simulates**: five 50 GeV photons at each of the six angles; every hit's
+  plate number is below the geometry's number of plates and within the readout's 11 bits.
 - **Evaluators**: tested on toy calorimeters with known resolution; over 40 toy experiments the
   quoted uncertainties of a and c cover the true values (pull width ≈ 1). The layer energies
   agree exactly with an independent extraction of the same files.
@@ -109,7 +114,17 @@ The scan (6 inclinations × 8 energies × 2000 photons) needs about 120 CPU hour
 
 ## Results
 
-Not yet available.
+No scan yet. The smoke study (`smoke.yaml`: the nominal 50.18°, 100 photons per energy) runs the
+whole chain in about 16 minutes on 8 cores and gives, as a check of the workflow and not a
+measurement:
+
+| | smoke study (100 γ per energy) |
+| --- | --- |
+| stochastic term a | 8.1 ± 0.5 % √GeV |
+| constant term c | 0.2 ± 0.3 % |
+| σ/E at 10 / 45.6 / 100 GeV | 2.59 / 1.23 / 0.85 % |
+| response | 0.95–0.97 |
+| fit χ² / ndf | 1.3 / 6 |
 
 ## Open questions for ALLEGRO calorimeter experts
 
