@@ -3,41 +3,29 @@
 #
 #   source setup.sh
 #
-# Sources the pinned Key4hep release (unless a stack is already active), creates a CVMFS-aware
-# virtual environment on top of it, and installs the pinned k4opt and the development tools.
-# The pins are what the studies are validated with:
+# Sources the Key4hep stack (unless one is already active), creates a CVMFS-aware virtual
+# environment on top of it, and installs the pinned k4opt and the development tools.
 #
-#   KEY4HEP_VERSION   the Key4hep release (default below); a dated nightly works too
-#   requirements.txt  the k4opt commit and the development tools
+# The stack is Key4hep's current build: the LCG nightly view (devkey-head) on AlmaLinux 9 and 10.
+# Its weekday slot holds a new build every week, so it cannot be pinned; every run records the
+# build it ran on, and the CI checks the studies against the current build every night. To use
+# another stack (a weekday's build, a Spack release), source it before this script.
+#
+#   requirements.txt  the k4opt commit and the development tools the studies are validated with
 #
 # To develop k4opt and k4OptHub together, point K4OPT_SOURCE at a k4Opt checkout: it is then
 # installed editable instead of the pinned commit (and the provenance of every run says so).
 
 K4OPTHUB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export K4OPTHUB_REPO
-KEY4HEP_VERSION="${KEY4HEP_VERSION:-2026-04-08}"
 
 if [ -z "${KEY4HEP_STACK:-}" ]; then
-    if [ -d "/cvmfs/sw.hsf.org/key4hep/releases/${KEY4HEP_VERSION}" ]; then
-        source /cvmfs/sw.hsf.org/key4hep/setup.sh -r "${KEY4HEP_VERSION}"
-    else
-        source /cvmfs/sw-nightlies.hsf.org/key4hep/setup.sh --spack -r "${KEY4HEP_VERSION}"
-    fi
+    source /cvmfs/sw-nightlies.hsf.org/key4hep/setup.sh
     if [ -z "${KEY4HEP_STACK:-}" ]; then
-        echo "❌ Sourcing the Key4hep stack ${KEY4HEP_VERSION} failed."
+        echo "❌ Sourcing the Key4hep stack failed."
         return 1
     fi
 fi
-# a stack that was active before must be the one asked for: the studies are validated with it
-case "${KEY4HEP_STACK}" in
-    */"${KEY4HEP_VERSION}"/*) ;;
-    *)
-        echo "❌ Key4hep ${KEY4HEP_VERSION} is asked for, but another stack is active:"
-        echo "   ${KEY4HEP_STACK}"
-        echo "   Open a new shell, or set KEY4HEP_VERSION to the active release."
-        return 1
-        ;;
-esac
 
 # Python virtual environment layered on the CVMFS stack (as k4Opt's setup.sh)
 mkdir -p ~/.local/bin
