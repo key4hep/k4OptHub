@@ -1,0 +1,46 @@
+name: Documentation
+
+# The k4Opt documentation builds k4OptHub's catalog from this repository every day. This checks,
+# for every change, that it still does: the catalog is generated from this branch and the whole
+# site is built strictly (broken links and anchors fail it), and the commands and YAML of
+# k4OptHub's guides there are checked against the k4opt this repository pins.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/checkout@v5
+        with:
+          repository: key4hep/k4Opt
+          path: k4Opt
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: The site, with this branch's catalog
+        run: |
+          pip install -r k4Opt/docs/requirements.txt
+          python k4Opt/scripts/hub_catalog.py --hub .
+          (cd k4Opt && zensical build --strict)
+
+      - name: The guides against the pinned k4opt
+        run: |
+          pip install "$(grep '^k4opt @' requirements.txt)" pytest
+          # without conftest.py, which loads the evaluators (NumPy and SciPy come from the stack)
+          K4OPTHUB_GUIDES=k4Opt/docs/hub python -m pytest --noconftest tests/test_readmes.py
