@@ -1,6 +1,6 @@
 # What the studies of k4OptHub are validated with, installed without dependency resolution
 # (source setup.sh): everything else (numpy, scipy, podio, ROOT, DD4hep) comes from the
-# Key4hep release that setup.sh pins.
+# Key4hep stack that setup.sh sources.
 #
 # k4opt, by commit: update it together with every study it changes the results of.
 k4opt @ git+https://github.com/key4hep/k4Opt@1c495b4991f3b14db772bc687281c1d41b0fa4f1
@@ -15,6 +15,7 @@ virtualenv==21.15.14
 distlib==0.4.4
 filelock==4.3.2
 platformdirs==4.14.9
+python-discovery==1.9.10
 codespell==2.4.3
 pyyaml==6.0.4
 pytest-xdist==3.8.0
