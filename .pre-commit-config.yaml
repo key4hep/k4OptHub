@@ -12,6 +12,7 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
+        exclude: ^assets/  # the logos' tagline is part of their design
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

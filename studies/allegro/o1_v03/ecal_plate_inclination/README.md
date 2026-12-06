@@ -1,3 +1,7 @@
+---
+topics: [calorimetry, energy resolution, geometry]
+---
+
 # ALLEGRO ECAL barrel: energy resolution vs. absorber inclination
 
 **Status:** technically validated (geometry, calibration and the whole chain at the nominal

@@ -1,57 +1,46 @@
-# k4OptHub
+<p align="center">
+  <a href="https://key4hep.github.io/k4Opt/hub/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/k4opthub-logo-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="assets/k4opthub-logo-light.svg">
+      <img alt="k4OptHub — optimization studies for Key4hep" src="assets/k4opthub-logo-light.svg" width="560">
+    </picture>
+  </a>
+  <br><br>
+  <b>Detector optimization studies and reusable components for the FCC detector concepts</b><br>
+  🔎 <a href="https://key4hep.github.io/k4Opt/hub/explore/">Explore the studies</a> &nbsp;·&nbsp; 📖 <a href="https://key4hep.github.io/k4Opt/hub/">Read the docs</a> &nbsp;·&nbsp; ⚙️ <a href="https://github.com/key4hep/k4Opt">k4Opt</a>
+</p>
 
-Detector optimization studies for the FCC detector concepts, run with
-[k4Opt](https://github.com/key4hep/k4Opt) on the [Key4hep](https://key4hep.github.io/key4hep-doc/)
-software stack.
+<br>
 
-Each study asks one detector design question, for example how the energy resolution of a
-calorimeter changes with one of its design parameters. It contains everything needed to answer
-that question again: the detector geometry and what is varied in it, the simulated events, the
-measurements, and a README with the assumptions, the validation and the results.
+**k4OptHub** collects detector design studies and the components they are built from:
+evaluators that measure physics performance, particle samples and detector problems. Each study
+asks one question, such as how the energy resolution of a calorimeter changes with its absorber
+geometry, and holds everything needed to answer it again, with its assumptions, validation and
+results. Studies run with [k4Opt](https://github.com/key4hep/k4Opt) on the
+[Key4hep](https://key4hep.github.io/key4hep-doc/) software stack.
 
-## Studies
+## Run a study
 
-| Study | Question | Status |
-| --- | --- | --- |
-| [ALLEGRO ECAL absorber inclination](studies/allegro/o1_v03/ecal_plate_inclination/README.md) | How does the electromagnetic energy resolution of the ALLEGRO noble-liquid ECAL barrel change with the inclination of its absorber plates? | workflow validated at the nominal inclination; scan not yet run |
-
-## Getting started
-
-On a machine with CVMFS (e.g. lxplus):
+On a machine with CVMFS, such as lxplus:
 
 ```bash
-git clone https://github.com/key4hep/k4OptHub.git
-cd k4OptHub
+git clone https://github.com/key4hep/k4OptHub.git && cd k4OptHub
 source setup.sh
+k4opt explain studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
 ```
 
-This sets up the Key4hep release and the k4Opt version the studies were validated with. Source it
-again in every new shell.
+Every study's page says what it measures, how long it takes, and how to run it:
+[explore the studies](https://key4hep.github.io/k4Opt/hub/explore/). How to run, adapt and reuse them:
+[k4OptHub documentation](https://key4hep.github.io/k4Opt/hub/).
 
-Then, for a study:
+## Contribute
 
-```bash
-k4opt explain    studies/<study>/scan.yaml                                # what it will run
-k4opt optimize   studies/<study>/scan.yaml --workers 32 --output runs/scan
-k4opt study show runs/scan                                                 # the results
-```
-
-See the README of each study for what it measures and how long it takes.
-
-## Repository layout
-
-```
-studies/      the studies, by detector and geometry version, each with its README
-problems/     the detector, parameters, events and measurements a study runs on
-evaluators/   the physics measurements (e.g. calorimeter energy resolution)
-samples/      the simulated particle samples
-tests/        tests of the measurements and configurations
-```
-
-## Contributing
-
-New studies and improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+New studies, measurements and corrections are welcome:
+[your first contribution](https://key4hep.github.io/k4Opt/hub/contribute/first-contribution/).
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+<p align="center"><sub>Created by <b>Joshua Falco Beirer</b> (CERN) · © CERN for the benefit of the <a href="https://fcc.web.cern.ch/">FCC project</a></sub></p>
