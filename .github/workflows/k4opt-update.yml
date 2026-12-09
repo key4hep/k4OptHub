@@ -1,0 +1,53 @@
+name: k4opt update
+
+# Every night and by hand: pin k4Opt's newest main if every test passes on it; if one fails, the
+# pin stays and this run fails.
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false  # the tested code must not find a token
+
+      - name: Pin k4Opt main
+        id: pin
+        run: |
+          new="$(git ls-remote https://github.com/key4hep/k4Opt refs/heads/main | cut -f1)"
+          [[ "${new}" =~ ^[0-9a-f]{40}$ ]]
+          sed -i "s|k4Opt@[0-9a-f]\{40\}|k4Opt@${new}|" requirements.txt
+          echo "new=${new}" >> "${GITHUB_OUTPUT}"
+          git diff --quiet || echo "changed=true" >> "${GITHUB_OUTPUT}"
+
+      - uses: actions/checkout@v5
+        if: steps.pin.outputs.changed
+        with:
+          repository: key4hep/k4Opt
+          ref: ${{ steps.pin.outputs.new }}
+          path: k4Opt
+
+      - uses: cvmfs-contrib/github-action-cvmfs@v5
+        if: steps.pin.outputs.changed
+
+      - name: Every test, on the new k4opt
+        if: steps.pin.outputs.changed
+        run: |
+          docker run --rm --volume /cvmfs:/cvmfs:shared --volume "${PWD}:/workspace" \
+            --workdir /workspace -e CI=true -e K4OPTHUB_GUIDES=/workspace/k4Opt/docs/hub \
+            ghcr.io/key4hep/key4hep-images/alma9 bash -c 'source setup.sh && test -d "${K4GEO:-}" && python -m pytest tests'
+
+      - name: Commit the pin
+        if: steps.pin.outputs.changed
+        run: |
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update k4opt to ${{ steps.pin.outputs.new }}" requirements.txt
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD
