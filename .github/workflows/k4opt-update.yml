@@ -1,0 +1,124 @@
+name: k4opt update
+
+# Keeps the k4opt of requirements.txt at k4Opt's newest main. Every night (before the nightly CI)
+# and by hand (gh workflow run k4opt-update.yml), when k4Opt main has moved on: pin its newest
+# commit, run every test on it (the Key4hep stack, real detectors, the statistical checks, the
+# guides of the k4Opt documentation), and merge the new pin only if all pass. If any fails, the
+# pin stays where it is and an issue says which k4Opt commit breaks what; the next update that
+# passes closes it.
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: k4opt-update
+  cancel-in-progress: false
+
+env:
+  CONTAINER_IMAGE: ghcr.io/key4hep/key4hep-images/alma9
+  BRANCH: k4opt-update
+  ISSUE: k4Opt main breaks k4OptHub
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: k4Opt's newest commit
+        id: k4opt
+        run: |
+          new="$(git ls-remote https://github.com/key4hep/k4Opt refs/heads/main | cut -f1)"
+          old="$(sed -n 's|^k4opt @ git+https://github.com/key4hep/k4Opt@\([0-9a-f]\{40\}\)$|\1|p' requirements.txt)"
+          test -n "${new}" && test -n "${old}"
+          echo "new=${new}" >> "${GITHUB_OUTPUT}"
+          echo "old=${old}" >> "${GITHUB_OUTPUT}"
+          if [ "${new}" = "${old}" ]; then
+            echo "k4opt is at k4Opt main already (${new})."
+          else
+            echo "k4Opt main has moved on: ${old} -> ${new}"
+          fi
+
+      - name: Pin it
+        if: steps.k4opt.outputs.new != steps.k4opt.outputs.old
+        env:
+          OLD: ${{ steps.k4opt.outputs.old }}
+          NEW: ${{ steps.k4opt.outputs.new }}
+        run: |
+          sed -i "s|k4Opt@${OLD}|k4Opt@${NEW}|" requirements.txt
+          if git diff --quiet requirements.txt; then
+            echo "The k4opt line of requirements.txt was not found."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.k4opt.outputs.new != steps.k4opt.outputs.old
+        with:
+          repository: key4hep/k4Opt
+          ref: ${{ steps.k4opt.outputs.new }}
+          path: k4Opt
+
+      - uses: cvmfs-contrib/github-action-cvmfs@v5
+        if: steps.k4opt.outputs.new != steps.k4opt.outputs.old
+
+      - name: Every test, on the new k4opt
+        id: tests
+        if: steps.k4opt.outputs.new != steps.k4opt.outputs.old
+        run: |
+          docker run --rm --volume /cvmfs:/cvmfs:shared --volume "${PWD}:/workspace" \
+            --workdir /workspace -e CI=true -e K4OPTHUB_GUIDES=/workspace/k4Opt/docs/hub \
+            "${CONTAINER_IMAGE}" bash -c '
+            set -e
+            source setup.sh
+            python -m pytest tests'
+
+      - name: Merge the new pin
+        if: steps.k4opt.outputs.new != steps.k4opt.outputs.old
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ steps.k4opt.outputs.old }}
+          NEW: ${{ steps.k4opt.outputs.new }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "${BRANCH}"
+          git commit --quiet --message "Update k4opt to ${NEW:0:7}" requirements.txt
+          git push --force origin "${BRANCH}"
+          body="k4opt from k4Opt ${OLD:0:7} to ${NEW:0:7} ([changes](https://github.com/key4hep/k4Opt/compare/${OLD}...${NEW})).
+
+          Every test passed on it, with the Key4hep stack and the guides of the k4Opt documentation: ${RUN}"
+          if [ -z "$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "${BRANCH}" --title "Update k4opt to ${NEW:0:7}" --body "${body}"
+          else
+            gh pr edit "${BRANCH}" --title "Update k4opt to ${NEW:0:7}" --body "${body}"
+          fi
+          gh pr merge "${BRANCH}" --squash --delete-branch
+          for issue in $(gh issue list --state open --search "in:title \"${ISSUE}\"" --json number --jq '.[].number'); do
+            gh issue close "${issue}" --comment "k4Opt ${NEW:0:7} passes every test and is pinned now: ${RUN}"
+          done
+
+      - name: Report the break
+        if: failure() && steps.tests.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ steps.k4opt.outputs.old }}
+          NEW: ${{ steps.k4opt.outputs.new }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The tests fail on k4Opt main ${NEW:0:7} ([changes since the pinned ${OLD:0:7}](https://github.com/key4hep/k4Opt/compare/${OLD}...${NEW})): ${RUN}
+
+          k4opt stays at ${OLD:0:7} until a k4Opt commit passes. If the nightly CI on the pinned k4opt fails as well, the Key4hep build is the cause, not k4Opt."
+          issue="$(gh issue list --state open --search "in:title \"${ISSUE}\"" --json number --jq '.[0].number // empty')"
+          if [ -z "${issue}" ]; then
+            gh issue create --title "${ISSUE}" --body "${body}"
+          else
+            gh issue comment "${issue}" --body "${body}"
+          fi

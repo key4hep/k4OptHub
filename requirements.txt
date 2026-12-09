@@ -2,7 +2,8 @@
 # (source setup.sh): everything else (numpy, scipy, podio, ROOT, DD4hep) comes from the
 # Key4hep stack that setup.sh sources.
 #
-# k4opt, by commit: update it together with every study it changes the results of.
+# k4opt, by commit: k4Opt's newest main. .github/workflows/k4opt-update.yml moves it on every night,
+# and only once every test passes on the new commit.
 k4opt @ git+https://github.com/key4hep/k4Opt@1c495b4991f3b14db772bc687281c1d41b0fa4f1
 # The default strategy of k4opt optimize (numpy, PyYAML, packaging, tqdm, colorlog: from the stack)
 optuna==5.1.0
