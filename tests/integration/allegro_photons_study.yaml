@@ -1,4 +1,8 @@
 schema_version: k4opt.study/v1alpha1
+title: Five photons in the ALLEGRO ECAL
+description: Runs the evaluators once on a real detector, for the tests.
+topics: [test]
+
 problem: tests/integration/allegro_photons.yaml
 seed: 1
 events: {gamma_10gev: 5}
