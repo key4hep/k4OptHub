@@ -1,7 +1,7 @@
 name: k4opt update
 
-# Every night and by hand: pin k4Opt's newest main if every test passes on it; if one fails, the
-# pin stays and this run fails.
+# Every night and by hand: open a pull request that pins k4Opt's newest main if every test passes on
+# it, or update the one still open; if a test fails, this run fails and proposes nothing.
 on:
   schedule:
     - cron: "0 2 * * *"
@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   update:
@@ -45,9 +46,17 @@ jobs:
             --workdir /workspace -e CI=true -e K4OPTHUB_GUIDES=/workspace/k4Opt/docs/hub \
             ghcr.io/key4hep/key4hep-images/alma9 bash -c 'source setup.sh && test -d "${K4GEO:-}" && python -m pytest tests'
 
-      - name: Commit the pin
+      - name: Propose the pin
         if: steps.pin.outputs.changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.pin.outputs.new }}
         run: |
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Update k4opt to ${{ steps.pin.outputs.new }}" requirements.txt
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD
+            commit -m "Update k4opt to ${NEW}" requirements.txt
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/k4opt-update
+          open="$(gh pr list --base main --head k4opt-update --json number --jq length)"
+          if [ "${open}" = 0 ]; then
+            gh pr create --base main --head k4opt-update --title "Update k4opt to k4Opt's newest main" \
+              --body "Every test of k4OptHub passed with this k4opt, in the workflow \`k4opt update\`. Until this is merged, every newer version that passes replaces it here."
+          fi
