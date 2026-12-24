@@ -5,6 +5,12 @@
 #   k4opt evaluate studies/allegro/o1_v03/ecal_plate_inclination/smoke.yaml --workers 8 --output runs/smoke
 
 schema_version: k4opt.study/v1alpha1
+title: Smoke test of the ALLEGRO ECAL plate inclination study
+description: >-
+  Does the whole chain run at the nominal inclination of 50.18 deg? With 100 photons per energy its
+  numbers are not a measurement.
+topics: [calorimetry, energy resolution]
+
 problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 seed: 1
 events: {gamma_1gev: 100, gamma_2gev: 100, gamma_5gev: 100, gamma_10gev: 100, gamma_20gev: 100, gamma_50gev: 100, gamma_100gev: 100, gamma_150gev: 100}

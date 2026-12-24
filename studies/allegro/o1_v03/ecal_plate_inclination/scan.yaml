@@ -6,6 +6,13 @@
 #   k4opt optimize  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 64 --output runs/scan
 
 schema_version: k4opt.study/v1alpha1
+title: Energy resolution of the ALLEGRO ECAL for different plate inclinations
+description: >-
+  How does the energy resolution for photons from 1 to 150 GeV change with the inclination of the
+  absorber plates? The number of plates and their length change with it.
+topics: [calorimetry, energy resolution]
+authors: [Joshua Falco Beirer]
+
 problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 seed: 2026
 events: {gamma_1gev: 2000, gamma_2gev: 2000, gamma_5gev: 2000, gamma_10gev: 2000, gamma_20gev: 2000, gamma_50gev: 2000, gamma_100gev: 2000, gamma_150gev: 2000}
