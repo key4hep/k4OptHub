@@ -2,10 +2,13 @@
 from them: every study README has what the catalog shows (topics, title, status, question), and
 every k4opt command and YAML block in the READMEs works with the k4opt this repository pins. With
 K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the guides
-are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
+are written for the k4opt k4OptHub pins. With K4OPTHUB_CATALOG naming the catalog k4Opt generates
+from this repository (docs/hub/hub.json), so do the commands it gives for each study. Needs no
+Key4hep stack."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -18,6 +21,7 @@ from k4opt.cli import build_parser
 ROOT = Path(__file__).resolve().parents[1]
 STUDY_READMES = sorted((ROOT / "studies").rglob("README.md"))
 GUIDES = os.environ.get("K4OPTHUB_GUIDES")
+CATALOG = os.environ.get("K4OPTHUB_CATALOG")
 READMES = [
     ROOT / "README.md",
     *STUDY_READMES,
@@ -63,6 +67,27 @@ def blocks(language: str) -> list[tuple[str, str]]:
 )
 def test_every_k4opt_command_parses(readme: str, line: str) -> None:
     build_parser().parse_args(shlex.split(line)[1:])
+
+
+def commands() -> list[tuple[str, str]]:
+    """The commands the catalog gives, each with the file of the study it runs; none without a
+    catalog."""
+    if CATALOG is None:
+        return []
+    return [
+        (configuration["file"], command)
+        for study in json.loads(Path(CATALOG).read_text())["studies"]
+        for configuration in study["configurations"]
+        for command in configuration["commands"]
+    ]
+
+
+@pytest.mark.skipif(CATALOG is None, reason="K4OPTHUB_CATALOG names no catalog")
+@pytest.mark.parametrize(("file", "command"), commands())
+def test_every_command_of_the_catalog_parses(file: str, command: str) -> None:
+    program, *arguments = shlex.split(command)
+    assert program == "k4opt"
+    build_parser().parse_args(arguments)
 
 
 @pytest.mark.parametrize(("readme", "body"), blocks("yaml"))

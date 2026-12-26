@@ -3,7 +3,8 @@ name: Documentation
 # The k4Opt documentation builds k4OptHub's catalog from this repository every day. This checks,
 # for every change, that it still does: the catalog is generated from this branch and the whole
 # site is built strictly (broken links and anchors fail it), and the commands and YAML of
-# k4OptHub's guides there are checked against the k4opt this repository pins.
+# k4OptHub's guides there, and the commands of the catalog, are checked against the k4opt this
+# repository pins.
 on:
   push:
     branches: [main]
@@ -33,14 +34,22 @@ jobs:
         with:
           python-version: "3.13"
 
+      # two environments: the site is made with k4Opt's newest version, the guides are checked
+      # with the one this repository pins, and neither sees the packages of the other
       - name: The site, with this branch's catalog
         run: |
-          pip install -r k4Opt/docs/requirements.txt
-          python k4Opt/scripts/hub_catalog.py --hub .
-          (cd k4Opt && zensical build --strict)
+          python -m venv "${RUNNER_TEMP}/site"
+          "${RUNNER_TEMP}/site/bin/pip" install --quiet -r k4Opt/docs/requirements.txt -e k4Opt
+          "${RUNNER_TEMP}/site/bin/python" k4Opt/scripts/hub_catalog.py --hub .
+          cd k4Opt
+          "${RUNNER_TEMP}/site/bin/zensical" build --strict
+          if [ -f docs/hub/hub.json ]; then cmp docs/hub/hub.json site/hub/hub.json; fi
 
-      - name: The guides against the pinned k4opt
+      - name: The guides and the catalog's commands against the pinned k4opt
         run: |
-          pip install "$(grep '^k4opt @' requirements.txt)" pytest
+          python -m venv "${RUNNER_TEMP}/pinned"
+          "${RUNNER_TEMP}/pinned/bin/pip" install --quiet "$(grep '^k4opt @' requirements.txt)" pytest
+          "${RUNNER_TEMP}/pinned/bin/pip" freeze | grep '^k4opt @'
+          if [ -f k4Opt/docs/hub/hub.json ]; then export K4OPTHUB_CATALOG=k4Opt/docs/hub/hub.json; fi
           # without conftest.py, which loads the evaluators (NumPy and SciPy come from the stack)
-          K4OPTHUB_GUIDES=k4Opt/docs/hub python -m pytest --noconftest tests/test_readmes.py
+          K4OPTHUB_GUIDES=k4Opt/docs/hub "${RUNNER_TEMP}/pinned/bin/python" -m pytest --noconftest tests/test_readmes.py
