@@ -46,7 +46,13 @@ more than 2048 plates, and the readout numbers them in an 11-bit field (`module:
 the simulation starts. `geometry.check` reports such a candidate as invalid. Studying them needs
 a wider `module` field in k4geo.
 
-A larger inclination therefore also means more liquid argon at large radius, less lead (−12%
+**Above about 55° the plates do not fit into the cryostat.** The space between two plates widens with
+the inclination, and its outer corners reach further out than the plates: 2.6 mm at 50.18°, 2.9 mm
+at 55° and 3.4 mm at 60°, where the liquid-argon bath leaves 3 mm. At 60° `geometry.check` therefore
+finds overlaps and the candidate is invalid. Studying larger inclinations needs a larger
+`safeMargin` in k4geo.
+
+A larger inclination therefore also means more liquid argon at large radius, less lead (−13%
 from 35° to 60°), a thinner calorimeter in radiation lengths, fewer readout channels, and a
 sampling fraction that changes more with depth. The study measures the resolution of this
 design family; it does not isolate the effect of the angle alone.
@@ -81,10 +87,9 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
 ## Checks done so far
 
 - **Geometry**: all six inclinations build, and their plate numbers fit the readout. Five have no
-  overlaps (TGeo, 10 µm, plus 200k random points per volume). The published scan reports two
-  geometry overlaps at an inclination of 60°, which makes this candidate invalid. An earlier
-  geometry check reported no overlaps at this inclination. The origin of this discrepancy is not
-  known. Only these angles were checked.
+  overlaps (TGeo, 10 µm, plus 200k random points per volume). At 60° the liquid argon between the
+  plates sticks out of its bath by up to 0.4 mm (see above). TGeo names only 2 of the 1200 volumes
+  that do, so just above 55° it could miss such an overlap. Only these angles were checked.
 - **Instrumented absorbers**: with sensitive absorbers the detector simulates the same active
   energy (2000 photons at 10 GeV: mean 1.5945 vs 1.5922 GeV, core width 45.7 vs 45.1 MeV,
   KS p = 0.15; 200 photons at 100 GeV: mean 16.41 vs 16.42 GeV). Events are not identical
@@ -116,21 +121,35 @@ k4opt optimize studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers
 k4opt study show runs/scan
 ```
 
-Choose `--workers` by the memory of your machine: a simulation needs up to about 8 GB, so 8 workers
-need about 64 GB. The scan has 48 simulations (6 inclinations × 8 energies), so more than 48 workers
+Choose `--workers` by the memory of your machine: a simulation needs up to about 8.5 GB, so 8 workers
+need about 70 GB. The scan has 48 simulations (6 inclinations × 8 energies), so more than 48 workers
 do not make it faster.
 
 Cost per event with sensitive absorbers: about 0.05 s and 0.08 MB per GeV of photon energy
 (e.g. 5 s and 8 MB at 100 GeV), plus about 3 minutes of Geant4 initialization per simulation.
-The scan (6 inclinations × 8 energies × 2000 photons) needs about 330 GB of disk; allow
-120 CPU hours. The tasks of the published scan took 64 hours together.
+Low energies take longer than this: about 15 minutes for 2000 photons of 1 GeV.
+The scan (6 inclinations × 8 energies × 2000 photons) needs about 330 GB of disk. The tasks of the
+published scan took 64 hours together: allow 8 to 10 hours with 8 workers.
 
 ## Results
 
 The [published scan](https://k4opt-dashboard.app.cern.ch/?study=9b5f2893-8664-4e0e-b673-c6e2b5b94753)
-holds the stochastic and the constant term, with their uncertainties, for 35°, 40°, 45°, 50° and
-50.18°, from 2000 photons at each of the eight energies. The candidate at 60° is invalid (see the
-geometry check above) and has no result.
+simulated 2000 photons at each of the eight energies. Half of them calibrate, the other half measure:
+
+| inclination | stochastic term a | constant term c | fit χ² / ndf |
+| ---: | ---: | ---: | ---: |
+| 35° | 7.82 ± 0.13 % √GeV | 0.52 ± 0.05 % | 1.7 |
+| 40° | 7.67 ± 0.12 % √GeV | 0.49 ± 0.05 % | 2.4 |
+| 45° | 7.72 ± 0.11 % √GeV | 0.58 ± 0.05 % | 1.2 |
+| 50° | 7.21 ± 0.13 % √GeV | 0.72 ± 0.04 % | 0.6 |
+| 50.18° (ALLEGRO) | 7.40 ± 0.14 % √GeV | 0.62 ± 0.05 % | 1.4 |
+
+- 50° and 50.18° are almost the same detector. Their results differ by about 1σ in a and 1.5σ in c, so
+  differences of this size between other inclinations mean nothing.
+- a and c are anticorrelated (correlation about −0.5): compare them together.
+- The fit at 40° is poor (χ² / ndf = 2.4 for 6 degrees of freedom, p ≈ 0.03).
+- The candidate at 60° is invalid. The page still shows numbers for it: do not use them, they come
+  from a geometry with overlaps.
 
 The smoke study (`smoke.yaml`: the nominal 50.18°, 100 photons per energy) runs the whole chain in
 about 16 minutes on 8 cores and gives, as a check of the workflow and not a measurement:

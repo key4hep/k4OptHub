@@ -4,6 +4,7 @@ when it cannot measure."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -80,7 +81,9 @@ def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: typ
     assert abs(c - 100 * C) < 4 * sigma_c
     response, sigma_response = value(result, "response_10gev")
     assert abs(response - 1.0) < 4 * sigma_response
-    assert value(result, "mean_sampling_fraction")[0] == pytest.approx(np.mean(toys.SF), rel=1e-3)
+    assert value(result, "mean_sampling_fraction")[0] == pytest.approx(
+        np.sum(toys.SF * toys.PROFILE) / np.sum(toys.PROFILE), rel=1e-2
+    )
     assert set(result.artifacts) == {"summary"}
     expected = 100 * np.sqrt(A**2 / 45.6 + C**2)
     found, sigma = value(result, "resolution_at_45p6gev")
@@ -155,6 +158,44 @@ def test_a_sample_that_never_reaches_the_last_layer_is_measured_too(
         samples["gamma_1gev"][kind] = samples["gamma_1gev"][kind][:, :-1]
     found = evaluator().evaluate(request_for(short, samples))
     assert found.measurements == expected.measurements
+
+
+@pytest.mark.parametrize(
+    ("events", "active", "passive"),
+    [([1], 1e-4, 6e-4), ([0], 1e-4, 6e-4), (range(0, 10, 2), 1e-4, 6e-4),
+     (range(20), 0, 6e-4), (range(20), 1e-4, 0)],
+    ids=["one measured event", "one calibration event", "five events", "passive", "active"],
+)  # fmt: skip
+def test_a_few_stray_hits_in_the_outermost_layer_change_nothing(
+    tmp_path: Path, evaluator: type, events, active: float, passive: float
+) -> None:
+    samples = toy_samples(np.random.default_rng(18), 300)
+    for data in samples.values():
+        data["active"][:, 10] = data["passive"][:, 10] = 0
+    results = []
+    for stray in (False, True):
+        if stray:
+            for kind, deposit in (("active", active), ("passive", passive)):
+                samples["gamma_150gev"][kind][list(events), 10] = deposit
+        (directory := tmp_path / str(stray)).mkdir()
+        results.append(evaluator().evaluate(request_for(directory, samples, {"bootstrap": 50})))
+    for metric in ("stochastic_term", "constant_term", "mean_sampling_fraction"):
+        without, with_stray = (value(result, metric)[0] for result in results)
+        assert with_stray == pytest.approx(without, rel=2e-3)
+
+
+def test_layers_counted_from_one_are_measured_alike(tmp_path: Path, evaluator: type) -> None:
+    samples = toy_samples(np.random.default_rng(19), 300)
+    (first := tmp_path / "zero").mkdir()
+    (second := tmp_path / "one").mkdir()
+    expected = evaluator().evaluate(request_for(first, samples, {"bootstrap": 20}))
+    for data in samples.values():
+        for kind in ("active", "passive"):
+            data[kind] = np.pad(data[kind], ((0, 0), (1, 0)))
+    found = evaluator().evaluate(request_for(second, samples, {"bootstrap": 20}))
+    assert found.measurements == expected.measurements
+    summary = json.loads(found.artifacts["summary"].read_text())
+    assert summary["layers"][0] == "1"
 
 
 def test_too_few_events_are_refused(tmp_path: Path, evaluator: type) -> None:

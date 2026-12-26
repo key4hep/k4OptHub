@@ -1,7 +1,8 @@
 # The inclination scan, around ALLEGRO's nominal 50.18 deg. Below about 31.4 deg the ECAL needs
 # more than 2048 plates, more than its readout's module field (11 bits) can number: 20 and 30 deg
-# cannot be simulated. Allow 120 CPU hours and 330 GB of disk; each of the 48 simulations needs up
-# to 8 GB of memory.
+# cannot be simulated. Above about 55 deg the liquid argon between the plates sticks out of its bath:
+# 60 deg is invalid. The scan takes 8 to 10 hours with 8 workers and 330 GB of disk; each of the 48
+# simulations needs up to 8.5 GB of memory.
 #
 #   k4opt explain   studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
 #   k4opt optimize  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8 --output runs/scan

@@ -22,7 +22,8 @@ geometry. The defaults fit ALLEGRO's ECAL barrel::
     active_value: 0
 
 An event without a hit in the calorimeter is an event that deposited nothing there, and is kept
-with zero energy. The layers go up to the outermost one with a hit in the sample. A missing
+with zero energy. The layers go up to the outermost one with a hit in the sample, so the arrays of
+two samples can have different numbers of layers. A missing
 collection, a file without the encoding of its cell IDs, or an event that does not hold exactly one
 generated particle fails the evaluation.
 """
@@ -42,7 +43,7 @@ class LayerEnergies(Evaluator):
         "Detector": ["ECAL"],
         "Technology": ["Noble liquid"],
         "Events": ["Single particles"],
-        "Measures": ["Energy response"],
+        "Measures": ["Energy response", "Shower shape"],
     }
     collections = {
         "hits": Collection("SimCalorimeterHit", about="The simulated hits of the calorimeter"),

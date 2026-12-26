@@ -62,7 +62,6 @@ def read(path: Path, collections, settings, expected: int | None) -> dict[str, n
     ``settings`` are those of the evaluators here; ``expected`` is how many events there must be.
     The layers go up to the outermost one with a hit in this file.
     Raises ``ValueError`` for a file that does not hold what it should."""
-    import awkward as ak
     import uproot
 
     hits, particles = collections["hits"], collections["particles"]
@@ -72,42 +71,56 @@ def read(path: Path, collections, settings, expected: int | None) -> dict[str, n
         for name in (hits, particles):
             if name not in present:
                 raise ValueError(f"the simulation holds no collection {name!r}")
-        cells = tree.arrays([f"{hits}.cellID", f"{hits}.energy"], library="ak")
-        truth = tree.arrays(
-            [
-                f"{particles}.{k}"
-                for k in ("generatorStatus", "momentum.x", "momentum.y", "momentum.z", "mass")
-            ],
-            library="ak",
-        )
-    events = len(cells)
-    if expected is not None and events != expected:
-        raise ValueError(f"the simulation holds {events} events, the stage made {expected}")
+        events = int(tree.num_entries)
+        if expected is not None and events != expected:
+            raise ValueError(f"the simulation holds {events} events, the stage made {expected}")
+        known = encoding(path, hits)
+        for key in ("layer_field", "active_field"):
+            if settings[key] not in known:
+                raise ValueError(
+                    f"{key} {settings[key]!r} is no field of the cell IDs of {hits!r}, which have "
+                    f"{', '.join(known)}"
+                )
+        columns = [f"{hits}.{k}" for k in ("cellID", "energy")]
+        columns += [f"{particles}.{k}" for k in PARTICLE]
+        # some events at a time: those of high energy hold millions of hits together
+        parts = [
+            _events(part, hits, particles, known, settings)
+            for part in tree.iterate(columns, step_size=STEP, library="ak")
+        ]
+    if not parts:  # a file without events
+        return {"active": np.zeros((0, 1)), "passive": np.zeros((0, 1)),
+                "energy": np.zeros(0), "theta": np.zeros(0), "phi": np.zeros(0)}  # fmt: skip
+    layers = {kind: same_layers([part[kind] for part in parts]) for kind in ("active", "passive")}
+    return {key: np.concatenate(layers.get(key, [p[key] for p in parts])) for key in parts[0]}
+
+
+STEP = "200 MB"
+"""How much of a file :func:`read` holds in memory at a time."""
+
+PARTICLE = ("generatorStatus", "momentum.x", "momentum.y", "momentum.z", "mass")
+
+
+def _events(part, hits: str, particles: str, known, settings) -> dict[str, np.ndarray]:
+    """What :func:`read` returns, of the events ``part``."""
+    import awkward as ak
+
+    events = len(part)
     # the generated particle of each event (generator status 1): exactly one
-    status = truth[f"{particles}.generatorStatus"]
+    status = part[f"{particles}.generatorStatus"]
     primary = status == 1
     if not ak.all(ak.sum(primary, axis=1) == 1):
         raise ValueError("an event does not hold exactly one generated particle")
-    p = [
-        ak.to_numpy(ak.flatten(truth[f"{particles}.{k}"][primary]))
-        for k in ("momentum.x", "momentum.y", "momentum.z", "mass")
-    ]
+    p = [ak.to_numpy(ak.flatten(part[f"{particles}.{k}"][primary])) for k in PARTICLE[1:]]
     momentum = np.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2)
     energy = np.sqrt(momentum**2 + p[3] ** 2)
     theta, phi = np.arctan2(np.hypot(p[0], p[1]), p[2]), np.arctan2(p[1], p[0])
 
     # the hits: which event, which layer, active or not
-    counts = ak.to_numpy(ak.num(cells[f"{hits}.energy"]))
+    counts = ak.to_numpy(ak.num(part[f"{hits}.energy"]))
     event = np.repeat(np.arange(events), counts)
-    ids = ak.to_numpy(ak.flatten(cells[f"{hits}.cellID"])).astype(np.uint64)
-    deposit = ak.to_numpy(ak.flatten(cells[f"{hits}.energy"])).astype(float)
-    known = encoding(path, hits)
-    for key in ("layer_field", "active_field"):
-        if settings[key] not in known:
-            raise ValueError(
-                f"{key} {settings[key]!r} is no field of the cell IDs of {hits!r}, which have "
-                f"{', '.join(known)}"
-            )
+    ids = ak.to_numpy(ak.flatten(part[f"{hits}.cellID"])).astype(np.uint64)
+    deposit = ak.to_numpy(ak.flatten(part[f"{hits}.energy"])).astype(float)
     layer = decode(ids, known[settings["layer_field"]])
     active = decode(ids, known[settings["active_field"]]) == settings["active_value"]
     if layer.size and layer.min() < 0:

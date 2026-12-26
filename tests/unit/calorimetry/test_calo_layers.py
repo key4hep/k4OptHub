@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
+from k4opt.evaluation import (
+    Artifact,
+    EvaluationFailed,
+    EvaluationRequest,
+    RoleInput,
+    collection_names,
+    load_evaluator,
+    with_defaults,
+)
 
 import calo_layers
 
@@ -17,27 +27,33 @@ COLLECTIONS = {"hits": "Hits", "particles": "MCParticles"}
 SETTINGS = {"layer_field": "layer", "active_field": "type", "active_value": 0}
 
 
-def write(path: Path, events: list[list[tuple[int, int, float]]], encoding: str | None) -> Path:
-    """One 3 GeV photon per event, and its hits: (layer, type, energy)."""
+def write(
+    path: Path,
+    events: list[list[tuple[int, int, float]]],
+    encoding: str | None,
+    energy: float = 3.0,
+    hits_name: str = "Hits",
+) -> Path:
+    """One photon of ``energy`` GeV per event, and its hits: (layer, type, energy)."""
     from podio.root_io import Writer
 
     writer = Writer(str(path))
     metadata = podio.Frame()
     if encoding is not None:
-        metadata.put_parameter("Hits__CellIDEncoding", encoding)
+        metadata.put_parameter(f"{hits_name}__CellIDEncoding", encoding)
     writer.write_frame(metadata, "metadata")
     for deposits in events:
         particles, hits = edm4hep.MCParticleCollection(), edm4hep.SimCalorimeterHitCollection()
         photon = particles.create()
         photon.setGeneratorStatus(1)
-        photon.setMomentum(edm4hep.Vector3d(3.0, 0.0, 0.0))
-        for layer, kind, energy in deposits:
+        photon.setMomentum(edm4hep.Vector3d(energy, 0.0, 0.0))
+        for layer, kind, deposit in deposits:
             hit = hits.create()
             hit.setCellID(1 | kind << 4 | layer << 7)
-            hit.setEnergy(energy)
+            hit.setEnergy(deposit)
         frame = podio.Frame()
         frame.put(particles, "MCParticles")
-        frame.put(hits, "Hits")
+        frame.put(hits, hits_name)
         writer.write_frame(frame, "events")
     writer._writer.finish()
     return path
@@ -70,6 +86,63 @@ def test_a_file_whose_layers_cannot_be_read_says_why(
     path = write(tmp_path / "events.root", [[(0, 0, 1.0)]], encoding)
     with pytest.raises(ValueError, match=said):
         calo_layers.read(path, COLLECTIONS, SETTINGS | settings, 1)
+
+
+def test_a_file_read_in_parts_holds_the_same(tmp_path: Path, monkeypatch) -> None:
+    events = [[(i % 3, i % 2, 0.5)] * (i % 4) for i in range(20)]
+    path = write(tmp_path / "events.root", events, ENCODING)
+    whole = calo_layers.read(path, COLLECTIONS, SETTINGS, 20)
+    monkeypatch.setattr(calo_layers, "STEP", 3)
+    parts = calo_layers.read(path, COLLECTIONS, SETTINGS, 20)
+    assert {k: v.tolist() for k, v in parts.items()} == {k: v.tolist() for k, v in whole.items()}
+
+
+def test_the_evaluators_read_the_files_of_the_samples(tmp_path: Path) -> None:
+    """Both evaluators as k4opt runs them, on files with a collection of another name."""
+    directory = Path(calo_layers.__file__).parent
+    rng = np.random.default_rng(1)
+    inputs, layers = [], load_evaluator(f"{directory}/layer_energies.py:LayerEnergies")
+    resolution = load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution")
+    seen = {}
+    for energy in (5.0, 20.0, 80.0):
+        events = [
+            [(layer, kind, energy * share * rng.normal(1, 0.05))
+             for layer in range(2) for kind, share in ((0, 0.1), (1, 0.4))]
+            for _ in range(60)
+        ]  # fmt: skip
+        file = write(tmp_path / f"{energy}.root", events, ENCODING, energy, "Cells")
+        name = f"gamma_{energy:g}"
+        artifact = Artifact(f"{name}/simulation#events", file, file.stat().st_size)
+        inputs.append(
+            RoleInput(name, stage="simulation", events=60, artifacts={"simulation": artifact})
+        )
+        (work := tmp_path / name).mkdir()
+        found = layers().evaluate(
+            EvaluationRequest(
+                settings=with_defaults(layers, {}),
+                collections=collection_names(layers, {"hits": "Cells"}),
+                inputs={"simulation": file},
+                events=60,
+                workdir=work,
+            )
+        )
+        seen[name] = np.load(found.artifacts["layers"])["active"].sum()
+    given = {
+        "settings": with_defaults(resolution, {"bootstrap": 20, "min_events": 20}),
+        "collections": collection_names(resolution, {"hits": "Cells"}),
+        "workdir": tmp_path,
+    }
+    request = EvaluationRequest(**given, roles={"energies": tuple(inputs)})
+    points = resolution()._points(request)
+    assert {p["sample"]: p["active"].sum() for p in points} == pytest.approx(seen)
+    result = resolution().evaluate(request)
+    values = {m.metric: m.value for m in result.measurements}
+    assert result.status == "valid"
+    assert values["mean_sampling_fraction"] == pytest.approx(0.2, rel=0.02)
+    assert values["response_20gev"] == pytest.approx(1.0, rel=0.03)
+    wrong = replace(inputs[0], events=61)
+    with pytest.raises(EvaluationFailed, match="gamma_5: the simulation holds 60 events"):
+        resolution().evaluate(EvaluationRequest(**given, roles={"energies": (wrong, *inputs[1:])}))
 
 
 def test_layers_that_a_sample_does_not_reach_are_empty() -> None:
