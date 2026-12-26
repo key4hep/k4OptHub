@@ -86,7 +86,7 @@ def test_every_evaluator_and_problem_has_a_title() -> None:
 
 def test_every_evaluator_says_where_it_applies() -> None:
     silent = [name for name, doc in evaluators() if not APPLIES.search(doc)]
-    assert not silent, "a section Applicability in the module's docstring says for which detectors"
+    assert not silent, f"no section Applicability in the docstring of: {', '.join(silent)}"
 
 
 def blocks(language: str) -> list[tuple[str, str]]:
