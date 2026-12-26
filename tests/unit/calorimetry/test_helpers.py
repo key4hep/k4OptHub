@@ -9,7 +9,7 @@ import pytest
 import resolution_fit
 import sampling_calibration
 import toys
-from layer_energies import decode, fields
+from calo_layers import decode, fields
 
 
 def test_a_gaussian_cut_at_two_sigma_keeps_0_774_of_its_variance() -> None:
@@ -81,7 +81,7 @@ def test_without_passive_hits_no_calibration_is_made() -> None:
 def test_an_empty_layer_is_said() -> None:
     active, passive = np.ones((10, 3)), np.ones((10, 3))
     active[:, 1] = passive[:, 1] = 0
-    with pytest.raises(ValueError, match=r"layer\(s\) \[1\] hold no energy"):
+    with pytest.raises(ValueError, match=r"layer\(s\) 1 hold no energy"):
         sampling_calibration.sampling_fractions(active, passive)
 
 
@@ -113,7 +113,7 @@ def test_signed_and_offset_fields_are_decoded() -> None:
 def test_a_layer_without_active_energy_has_no_sampling_fraction() -> None:
     active, passive = np.ones((10, 3)), np.ones((10, 3))
     active[:, 2] = 0  # energy in the absorber only: SF = 0 would divide by zero
-    with pytest.raises(ValueError, match=r"layer\(s\) \[2\] recorded no energy in their active"):
+    with pytest.raises(ValueError, match=r"layer\(s\) 2 recorded no energy in their active"):
         sampling_calibration.sampling_fractions(active, passive)
 
 

@@ -1,17 +1,22 @@
 """``calo.energy_resolution``: the energy resolution of a sampling calorimeter for single particles,
 calibrated layer by layer from the same candidate's events, and its energy dependence.
 
-**For which calorimeters.** Those ``calo.layer_energies`` applies to: its calibration is the
-sampling fraction of each layer, which needs the passive deposits. All cells of the collection
-are summed (no clustering, no noise), so it measures single particles well inside one
-calorimeter, not near a boundary to another one.
+**For which calorimeters.** Layered sampling calorimeters whose readout records the passive
+material too, in the same hit collection as the active material, with the layer and whether a hit
+is active in the cell ID: its calibration is the sampling fraction of each layer, which needs the
+passive deposits. In Key4hep today, these are the noble-liquid calorimeters of ALLEGRO once their
+absorbers are made sensitive; not CLD's silicon-tungsten ECAL, IDEA's dual-readout calorimeter or
+crystals. All cells of the collection are summed (no clustering, no noise), so it measures single
+particles well inside one calorimeter, not near a boundary to another one.
 
-It combines the samples of one particle at several energies, each measured by
-``calo.layer_energies`` (role ``points``):
+It reads the simulated hits of one particle at several energies, one sample per energy (role
+``energies``), and needs no other evaluator. How the cell IDs are encoded is read from the
+simulation's file, and the layers go up to the outermost one hit in any sample:
 
 1. **Calibration**, on the even-numbered events of the samples whose energy is in
    ``calibration_energies`` (all, by default): the sampling fraction of each layer
-   (``sampling_calibration.py``).
+   (``sampling_calibration.py``). The outermost layers that hold less than 0.1% of the energy are
+   calibrated together with the layer before them.
 2. **Reconstruction**, of the odd-numbered events of every sample: E_rec = sum_l E_active,l / SF_l.
    Calibration and measurement never share an event; the true energy is used only to label each
    sample.
@@ -25,8 +30,9 @@ It combines the samples of one particle at several energies, each measured by
    chi^2 is that of the correlated points.
 
 **Metrics a study can use** (objectives, constraints): ``stochastic_term``, ``constant_term``,
-their correlation, ``fit_chi2_per_ndf``, ``mean_sampling_fraction``, ``linearity`` (the largest
-deviation of the response at any energy from its mean) and sigma/E from the fit at each of the
+their correlation, ``fit_chi2_per_ndf``, ``sampling_fraction`` (the active over all
+deposited energy of the calibration events), ``linearity`` (the largest deviation of the response
+at any energy from its mean) and sigma/E from the fit at each of the
 ``reference_energies`` (``resolution_at_10gev``, ``resolution_at_45p6gev``, ... by default; with
 a k4opt that knows ``metrics_for``). The
 resolution and response measured at each sample's energy (``measured_resolution_<E>gev``,
@@ -38,7 +44,9 @@ The calibration is valid for the candidate it was made on only.
 
 A sample whose events do not all have the same true energy, too few events, or a calibration that
 cannot be made (no energy recorded in the passive material) makes the evaluation invalid with a
-message. A fitted term at its bound of 0 is a valid result: the data do not resolve it, and its
+message. A file without the collections or the encoding of its cell IDs, with another number of
+events than simulated, or with an event that does not hold exactly one generated particle fails
+it. A fitted term at its bound of 0 is a valid result: the data do not resolve it, and its
 one-sided 95% upper limit is reported with it.
 """
 
@@ -49,13 +57,16 @@ import math
 
 import numpy as np
 from k4opt.evaluation import (
+    Collection,
     EvaluationContractError,
     EvaluationResult,
     Evaluator,
     Measurement,
     Role,
+    Setting,
 )
 
+import calo_layers
 import resolution_fit
 import sampling_calibration
 
@@ -86,13 +97,21 @@ def unusable(energies) -> str | None:
     return None
 
 
-def calibrate(calibration):
+def calibrate(calibration, names=None):
     """Step 1 of the module: the sampling fraction of each layer, from the ``calibration`` events
-    of all samples together. Raises ``ValueError`` if it cannot be made."""
+    of all samples together, called by ``names`` in messages. Raises ``ValueError`` if it
+    cannot be made."""
     return sampling_calibration.sampling_fractions(
         np.concatenate([c["active"] for c in calibration]),
         np.concatenate([c["passive"] for c in calibration]),
+        names,
     )
+
+
+def active_share(calibration) -> float:
+    """The active over all deposited energy of the ``calibration`` events."""
+    active, passive = (sum(float(c[k].sum()) for c in calibration) for k in ("active", "passive"))
+    return active / (active + passive)
 
 
 def measure(fractions, measurement, energies, window):
@@ -132,20 +151,44 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
 
 class EnergyResolution(Evaluator):
     name, version = "calo.energy_resolution", "1"
-    roles = {"points": Role(many=True, artifacts=("layers",))}
+    title = "Calorimeter energy resolution"
+    labels = {
+        "Detector": ["ECAL"],
+        "Technology": ["Noble liquid"],
+        "Events": ["Single particles"],
+        "Measures": ["Energy resolution"],
+    }
+    roles = {
+        "energies": Role(
+            many=True, stage="simulation", about="One particle at three or more energies"
+        )
+    }
+    collections = {
+        "hits": Collection("SimCalorimeterHit", about="The simulated hits of the calorimeter"),
+        "particles": Collection(
+            "MCParticle", default="MCParticles", about="The generated particles"
+        ),
+    }
     settings = {
-        "calibration_energies": [],  # GeV; empty: every energy
-        "reference_energies": [10.0, 45.6, 100.0],  # GeV: sigma/E from the fit is reported there
-        "window": 2.0,  # the core: within +-window sigma
-        "bootstrap": 200,
-        "min_events": 50,  # per sample, in each half
+        "layer_field": Setting("layer", about="Field of the cell ID that counts the layers"),
+        "active_field": Setting(
+            "type", about="Field of the cell ID that tells active from passive"
+        ),
+        "active_value": Setting(0, about="What that field is in the active material"),
+        "calibration_energies": Setting([], about="Energies to calibrate with, in GeV; none: all"),
+        "reference_energies": Setting(
+            [10.0, 45.6, 100.0], about="Energies to report the fitted resolution at, in GeV"
+        ),
+        "window": Setting(2.0, about="Half width of the Gaussian core, in standard deviations"),
+        "bootstrap": Setting(200, about="Number of resamplings for the uncertainties"),
+        "min_events": Setting(50, about="Fewest events per sample, in each half"),
     }
     metrics = {
         (STAGE, "stochastic_term"): "% sqrt(GeV)",
         (STAGE, "constant_term"): "%",
         (STAGE, "stochastic_constant_correlation"): "1",
         (STAGE, "fit_chi2_per_ndf"): "1",
-        (STAGE, "mean_sampling_fraction"): "1",
+        (STAGE, "sampling_fraction"): "1",
         (STAGE, "linearity"): "1",
     }
     artifacts = {
@@ -189,6 +232,7 @@ class EnergyResolution(Evaluator):
 
         # even-numbered events calibrate, odd-numbered ones are measured
         halves = [self._halves(p, s["min_events"]) for p in points]
+        layers = self._join_layers(halves, [p["energy"] in calibration_energies for p in points])
         calibration = [
             even
             for (even, _), p in zip(halves, points, strict=True)
@@ -198,7 +242,7 @@ class EnergyResolution(Evaluator):
 
         # calibration, reconstruction and resolution at each energy
         try:
-            fractions = calibrate(calibration)
+            fractions = calibrate(calibration, layers)
         except ValueError as exc:
             self.invalid(f"no calibration: {exc}")
         ratios, cores = measure(fractions, measurement, energies, s["window"])
@@ -260,7 +304,7 @@ class EnergyResolution(Evaluator):
             measured("constant_term", 100 * nominal.c, "%", 100 * sigma_c),
             measured("stochastic_constant_correlation", correlation, "1"),
             measured("fit_chi2_per_ndf", nominal.chi2 / max(nominal.ndf, 1), "1"),
-            measured("mean_sampling_fraction", float(np.mean(fractions)), "1"),
+            measured("sampling_fraction", active_share(calibration), "1"),
             measured(
                 "linearity",
                 float(linearity(response)),
@@ -299,6 +343,7 @@ class EnergyResolution(Evaluator):
             "measured": "simulation-level single-particle energy resolution, calibrated with "
             "per-layer sampling fractions; no electronic noise, no clustering, no correction "
             "for energy lost before the calorimeter",
+            "layers": layers,  # calibrated together, by sampling fraction
             "sampling_fractions": fractions.tolist(),
             "calibration_energies_gev": sorted(calibration_energies),
             "points": [
@@ -353,12 +398,15 @@ class EnergyResolution(Evaluator):
             )
 
     def _points(self, request):
-        """Each sample's events (from ``calo.layer_energies``), with its one true energy, sorted
-        by energy."""
+        """Each sample's events, with its one true energy, sorted by energy."""
         points = []
-        for item in request.roles["points"]:
-            with np.load(item.artifacts["layers"].path) as data:
-                active, passive, true = data["active"], data["passive"], data["energy"]
+        for item in request.roles["energies"]:
+            file = item.artifacts[item.stage].path
+            try:
+                data = calo_layers.read(file, request.collections, request.settings, item.events)
+            except ValueError as exc:
+                self.fail(f"sample {item.sample}: {exc}")
+            active, passive, true = data["active"], data["passive"], data["energy"]
             if true.size == 0:
                 self.invalid(f"sample {item.sample} holds no events")
             energy = float(np.median(true))
@@ -372,13 +420,11 @@ class EnergyResolution(Evaluator):
                     "passive": passive,
                 }
             )
-        layers = sorted(
-            {p["active"].shape[1:] for p in points} | {p["passive"].shape[1:] for p in points}
-        )
-        if len(layers) > 1:
-            self.invalid(
-                f"the samples do not all have the same layers (active and passive): {layers}"
-            )
+        if points:
+            for kind in ("active", "passive"):
+                widened = calo_layers.same_layers([p[kind] for p in points])
+                for point, energies in zip(points, widened, strict=True):
+                    point[kind] = energies
         points.sort(key=lambda p: p["energy"])
         energies = [p["energy"] for p in points]
         if len(set(energies)) != len(energies):
@@ -386,6 +432,26 @@ class EnergyResolution(Evaluator):
         if len(points) < 3:
             self.invalid(f"{len(points)} energies; the fit of a and c needs at least 3")
         return points
+
+    def _join_layers(self, halves, calibrates) -> list[str]:
+        """Joins, in the events of all ``halves``, the outermost layers that the calibration events
+        (the even ones of the samples that ``calibrates`` marks) barely reach. Returns the layers
+        of each sampling fraction, ``10`` or ``10+11``."""
+        kinds = ("active", "passive")
+        parts = [part for half in halves for part in half]
+        reached = np.any([(part[k] > 0).any(axis=0) for part in parts for k in kinds], axis=0)
+        energy = sum(
+            even[k].sum(axis=0)
+            for (even, _), used in zip(halves, calibrates, strict=True)
+            if used
+            for k in kinds
+        )
+        if not np.sum(energy) > 0:
+            self.invalid("no calibration: the calibration events left no energy in the calorimeter")
+        groups = sampling_calibration.layer_groups(energy, reached)
+        for part in parts:
+            part.update({k: sampling_calibration.joined(part[k], groups) for k in kinds})
+        return ["+".join(map(str, group)) for group in groups]
 
     def _halves(self, point, minimum):
         """The even-numbered events of ``point`` (calibration) and the odd-numbered ones

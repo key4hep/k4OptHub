@@ -36,7 +36,9 @@ def test_allegro_photons_are_measured(tmp_path: Path) -> None:
     assert metrics == {"overlaps": 0, "volume_ids_out_of_range": 0, "ECalBarrelNumPlanes": 1536}
 
     layers = np.load(next(run.rglob("layers.npz")))
-    assert layers["active"].shape == (5, 11)
+    events, reached = layers["active"].shape
+    assert events == 5
+    assert 1 < reached <= 11
     assert np.all(layers["energy"] == pytest.approx(10.0))
     # as ALLEGRO is (absorbers not read out): energy in the LAr only, about 16% of the photon's
     assert not layers["passive"].any()

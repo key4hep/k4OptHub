@@ -22,7 +22,7 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "SIM", "PT", "PERF", "RUF"]
 
 [tool.ruff.lint.isort]
 # helpers imported beside the evaluators and the tests, as k4opt imports them
-known-local-folder = ["resolution_fit", "sampling_calibration", "layer_energies", "dd4hep_geometry", "toys"]
+known-local-folder = ["resolution_fit", "sampling_calibration", "layer_energies", "calo_layers", "dd4hep_geometry", "toys"]
 
 [tool.ruff.lint.per-file-ignores]
 # an evaluator declares what it reads and measures as class attributes, as k4opt expects

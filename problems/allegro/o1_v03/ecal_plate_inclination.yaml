@@ -53,15 +53,11 @@ evaluators:
     required: true
     settings: {overlaps_in: ECalBarrel, quantities: {InclinationAngle: deg, ECalBarrelNumPlanes: "1", planeLength: mm}}
 
-  # per photon energy: the energy in the active and passive material of each layer
-  calo.layer_energies:
-    implementation: evaluators/calorimetry/layer_energies.py:LayerEnergies
-    stage: simulation
-    samples: &energies [gamma_1gev, gamma_2gev, gamma_5gev, gamma_10gev, gamma_20gev, gamma_50gev, gamma_100gev, gamma_150gev]
-    collections: {hits: ECalBarrelModuleThetaMerged}
-    settings: {cell_id_encoding: "system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10", layers: 11}
-
   # all energies: per-layer calibration, resolution at each energy, stochastic and constant term
   calo.energy_resolution:
     implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
-    roles: {points: {samples: *energies, evaluator: calo.layer_energies}}
+    collections: {hits: ECalBarrelModuleThetaMerged}
+    roles:
+      energies:
+        samples: [gamma_1gev, gamma_2gev, gamma_5gev, gamma_10gev, gamma_20gev, gamma_50gev, gamma_100gev, gamma_150gev]
+        stage: simulation

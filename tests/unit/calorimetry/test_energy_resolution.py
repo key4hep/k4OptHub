@@ -4,6 +4,7 @@ when it cannot measure."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -15,10 +16,12 @@ from k4opt.evaluation import (
     EvaluationInvalid,
     EvaluationRequest,
     RoleInput,
+    collection_names,
     load_evaluator,
     with_defaults,
 )
 
+import calo_layers
 import toys
 
 EVALUATOR = Path(__file__).resolve().parents[3] / "evaluators/calorimetry/energy_resolution.py"
@@ -31,24 +34,29 @@ def evaluator() -> type:
     return load_evaluator(f"{EVALUATOR}:EnergyResolution")
 
 
+@pytest.fixture(autouse=True)
+def read_toys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The toys are arrays of layer energies: they are read as they are, not from hits."""
+    monkeypatch.setattr(calo_layers, "read", lambda path, *_: dict(np.load(path)))
+
+
 def request_for(
     tmp: Path, samples: dict[str, dict], settings: dict | None = None, seed: int = 1
 ) -> EvaluationRequest:
     inputs = []
     for name, data in samples.items():
         path = toys.write(tmp / f"{name}.npz", data)
-        artifact = Artifact(f"{name}/calo.layer_energies#layers", path, path.stat().st_size)
-        inputs.append(
-            RoleInput(sample=name, binding="calo.layer_energies", artifacts={"layers": artifact})
-        )
+        artifact = Artifact(f"{name}/simulation#events", path, path.stat().st_size)
+        inputs.append(RoleInput(name, stage="simulation", artifacts={"simulation": artifact}))
     workdir = tmp / "work"
     workdir.mkdir(exist_ok=True)
     cls = load_evaluator(f"{EVALUATOR}:EnergyResolution")
     return EvaluationRequest(
         settings=with_defaults(cls, settings or {}),
+        collections=collection_names(cls, {"hits": "Hits"}),
         workdir=workdir,
         seed=seed,
-        roles={"points": tuple(inputs)},
+        roles={"energies": tuple(inputs)},
     )
 
 
@@ -73,7 +81,9 @@ def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: typ
     assert abs(c - 100 * C) < 4 * sigma_c
     response, sigma_response = value(result, "response_10gev")
     assert abs(response - 1.0) < 4 * sigma_response
-    assert value(result, "mean_sampling_fraction")[0] == pytest.approx(np.mean(toys.SF), rel=1e-3)
+    assert value(result, "sampling_fraction")[0] == pytest.approx(
+        np.sum(toys.SF * toys.PROFILE) / np.sum(toys.PROFILE), rel=1e-2
+    )
     assert set(result.artifacts) == {"summary"}
     expected = 100 * np.sqrt(A**2 / 45.6 + C**2)
     found, sigma = value(result, "resolution_at_45p6gev")
@@ -123,14 +133,8 @@ def test_without_passive_energy_it_says_how_to_calibrate(tmp_path: Path, evaluat
             "do not all have one true energy",
         ),
         (lambda s: s.update(more=dict(s["gamma_1gev"])), "two samples have the same energy"),
-        (
-            lambda s: s["gamma_1gev"].update(
-                {k: s["gamma_1gev"][k][:, :-1] for k in ("active", "passive")}
-            ),
-            "do not all have the same layers",
-        ),
     ],
-    ids=["two energies", "mixed energies", "one energy twice", "different layers"],
+    ids=["two energies", "mixed energies", "one energy twice"],
 )
 def test_samples_that_cannot_be_measured_are_refused(
     tmp_path: Path, evaluator: type, change, message: str
@@ -139,6 +143,59 @@ def test_samples_that_cannot_be_measured_are_refused(
     change(samples)
     with pytest.raises(EvaluationInvalid, match=message):
         evaluator().evaluate(request_for(tmp_path, samples))
+
+
+def test_a_sample_that_never_reaches_the_last_layer_is_measured_too(
+    tmp_path: Path, evaluator: type
+) -> None:
+    samples = toy_samples(np.random.default_rng(17), 300)
+    for kind in ("active", "passive"):
+        samples["gamma_1gev"][kind][:, -1] = 0
+    (whole := tmp_path / "whole").mkdir()
+    (short := tmp_path / "short").mkdir()
+    expected = evaluator().evaluate(request_for(whole, samples))
+    for kind in ("active", "passive"):
+        samples["gamma_1gev"][kind] = samples["gamma_1gev"][kind][:, :-1]
+    found = evaluator().evaluate(request_for(short, samples))
+    assert found.measurements == expected.measurements
+
+
+@pytest.mark.parametrize(
+    ("events", "active", "passive"),
+    [([1], 1e-4, 6e-4), ([0], 1e-4, 6e-4), (range(0, 10, 2), 1e-4, 6e-4),
+     (range(20), 0, 6e-4), (range(20), 1e-4, 0)],
+    ids=["one measured event", "one calibration event", "five events", "passive", "active"],
+)  # fmt: skip
+def test_a_few_stray_hits_in_the_outermost_layer_change_nothing(
+    tmp_path: Path, evaluator: type, events, active: float, passive: float
+) -> None:
+    samples = toy_samples(np.random.default_rng(18), 300)
+    for data in samples.values():
+        data["active"][:, 10] = data["passive"][:, 10] = 0
+    results = []
+    for stray in (False, True):
+        if stray:
+            for kind, deposit in (("active", active), ("passive", passive)):
+                samples["gamma_150gev"][kind][list(events), 10] = deposit
+        (directory := tmp_path / str(stray)).mkdir()
+        results.append(evaluator().evaluate(request_for(directory, samples, {"bootstrap": 50})))
+    for metric in ("stochastic_term", "constant_term", "sampling_fraction"):
+        without, with_stray = (value(result, metric)[0] for result in results)
+        assert with_stray == pytest.approx(without, rel=2e-3)
+
+
+def test_layers_counted_from_one_are_measured_alike(tmp_path: Path, evaluator: type) -> None:
+    samples = toy_samples(np.random.default_rng(19), 300)
+    (first := tmp_path / "zero").mkdir()
+    (second := tmp_path / "one").mkdir()
+    expected = evaluator().evaluate(request_for(first, samples, {"bootstrap": 20}))
+    for data in samples.values():
+        for kind in ("active", "passive"):
+            data[kind] = np.pad(data[kind], ((0, 0), (1, 0)))
+    found = evaluator().evaluate(request_for(second, samples, {"bootstrap": 20}))
+    assert found.measurements == expected.measurements
+    summary = json.loads(found.artifacts["summary"].read_text())
+    assert summary["layers"][0] == "1"
 
 
 def test_too_few_events_are_refused(tmp_path: Path, evaluator: type) -> None:
