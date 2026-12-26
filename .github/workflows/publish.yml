@@ -2,7 +2,7 @@ name: Publish
 
 # What this repository holds as one file, hub.json, which k4Opt Studio and the k4Opt documentation
 # show: exported with the pinned k4opt for every change, and published from main to
-# https://key4hep.github.io/k4OptHub/hub.json. For every change, the documentation is built with it.
+# https://key4hep.github.io/k4OptHub/hub.json once the documentation builds with it.
 # Pages must be enabled in the repository's settings with "GitHub Actions" as its source.
 on:
   push:
@@ -77,14 +77,25 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: export
+    needs: [export, docs]
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # an older run started again must not replace what a newer one published
+      - id: newest
+        name: Is this still the newest commit of main?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          echo "main is at ${main}, this run at ${GITHUB_SHA}"
+          if [ "${main}" = "${GITHUB_SHA}" ]; then echo "yes=true" >> "${GITHUB_OUTPUT}"; fi
       - id: deployment
+        if: steps.newest.outputs.yes == 'true'
         uses: actions/deploy-pages@v5
