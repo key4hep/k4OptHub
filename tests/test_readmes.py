@@ -1,14 +1,17 @@
 """The READMEs are the pages of k4OptHub's catalog in the k4Opt documentation, which is generated
 from them: every study README has what the catalog shows (topics, title, status, question), and
-every k4opt command and YAML block in the READMEs works with the k4opt this repository pins. With
-K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the guides
-are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
+every k4opt command and YAML block in the READMEs works with the k4opt this repository pins. Every
+evaluator and problem has a title for it (titles.yaml), and every evaluator says where it applies.
+With K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the
+guides are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -23,11 +26,39 @@ READMES = [
     *STUDY_READMES,
     *(sorted(Path(GUIDES).rglob("*.md")) if GUIDES else []),
 ]
+# where a docstring says which detectors an evaluator applies to: a section, or a paragraph
+APPLIES = re.compile(r"^Applicability\n-+$|^\*\*For which |^Works for ", re.M)
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.M | re.S)
 
 
 def name(path: Path) -> str:
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+
+
+def tracked(directory: str, pattern: str) -> list[Path]:
+    """The files git tracks: what lies beside them on someone's disk is no part of the catalog.
+    In CI the checkout belongs to another user than the tests run as, hence safe.directory."""
+    pathspec = f":(glob){directory}/**/{pattern}"
+    command = ["git", "-c", "safe.directory=*", "ls-files", "-z", "--", pathspec]
+    listed = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return [ROOT / path for path in listed.split("\0") if path]
+
+
+def evaluators() -> list[tuple[str, str]]:
+    """The name each evaluator declares and its module's docstring, read without importing it."""
+    found = []
+    for path in tracked("evaluators", "*.py"):
+        module = ast.parse(path.read_text())
+        for node in (n for n in module.body if isinstance(n, ast.ClassDef)):
+            for statement in (s for s in node.body if isinstance(s, ast.Assign)):
+                # name = "...", or name, version = "...", "..."
+                target, value = statement.targets[0], statement.value
+                names = target.elts if isinstance(target, ast.Tuple) else [target]
+                values = value.elts if isinstance(value, ast.Tuple) else [value]
+                for each, given in zip(names, values, strict=False):
+                    if isinstance(each, ast.Name) and each.id == "name":
+                        found.append((ast.literal_eval(given), ast.get_docstring(module) or ""))
+    return found
 
 
 @pytest.mark.parametrize("readme", STUDY_READMES, ids=name)
@@ -41,6 +72,18 @@ def test_a_study_readme_has_what_the_catalog_shows(readme: Path) -> None:
     assert re.search(r"^# .+$", body, re.M), "a title: # ..."
     assert re.search(r"^\*\*Status:\*\* .+", body, re.M), "a status line: **Status:** ..."
     assert re.search(r"^## Question\n+\S", body, re.M), "a section ## Question"
+
+
+def test_every_evaluator_and_problem_has_a_title() -> None:
+    titles = yaml.safe_load((ROOT / "titles.yaml").read_text())
+    problems = {path.relative_to(ROOT).as_posix() for path in tracked("problems", "*.yaml")}
+    assert set(titles) == {name for name, _ in evaluators()} | problems
+    assert all(isinstance(title, str) and title.strip() for title in titles.values())
+
+
+def test_every_evaluator_says_where_it_applies() -> None:
+    silent = [name for name, doc in evaluators() if not APPLIES.search(doc)]
+    assert not silent, "a section Applicability in the module's docstring says for which detectors"
 
 
 def blocks(language: str) -> list[tuple[str, str]]:

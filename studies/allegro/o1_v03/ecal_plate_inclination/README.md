@@ -4,8 +4,9 @@ topics: [calorimetry, energy resolution, geometry]
 
 # ALLEGRO ECAL barrel: energy resolution vs. absorber inclination
 
-**Status:** technically validated (geometry, calibration and the whole chain at the nominal
-inclination, at low statistics); the scan has not been run.
+**Status:** technically validated (calibration and the whole chain at the nominal inclination, at
+low statistics); the scan is [published](https://k4opt-dashboard.app.cern.ch/?study=9b5f2893-8664-4e0e-b673-c6e2b5b94753),
+with five of its six inclinations valid. Its results are not validated as physics.
 
 ## Question
 
@@ -79,8 +80,11 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
 
 ## Checks done so far
 
-- **Geometry**: all six inclinations build and have no overlaps (TGeo, 10 µm, plus 200k random
-  points per volume), and their plate numbers fit the readout. Only these angles were checked.
+- **Geometry**: all six inclinations build, and their plate numbers fit the readout. Five have no
+  overlaps (TGeo, 10 µm, plus 200k random points per volume). The published scan reports two
+  geometry overlaps at an inclination of 60°, which makes this candidate invalid. An earlier
+  geometry check reported no overlaps at this inclination. The origin of this discrepancy is not
+  known. Only these angles were checked.
 - **Instrumented absorbers**: with sensitive absorbers the detector simulates the same active
   energy (2000 photons at 10 GeV: mean 1.5945 vs 1.5922 GeV, core width 45.7 vs 45.1 MeV,
   KS p = 0.15; 200 photons at 100 GeV: mean 16.41 vs 16.42 GeV). Events are not identical
@@ -108,19 +112,28 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
 ```bash
 source setup.sh
 k4opt explain  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
-k4opt optimize studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 48 --output runs/scan
+k4opt optimize studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8 --output runs/scan
 k4opt study show runs/scan
 ```
 
+Choose `--workers` by the memory of your machine: a simulation needs up to about 8 GB, so 8 workers
+need about 64 GB. The scan has 48 simulations (6 inclinations × 8 energies), so more than 48 workers
+do not make it faster.
+
 Cost per event with sensitive absorbers: about 0.05 s and 0.08 MB per GeV of photon energy
 (e.g. 5 s and 8 MB at 100 GeV), plus about 3 minutes of Geant4 initialization per simulation.
-The scan (6 inclinations × 8 energies × 2000 photons) needs about 120 CPU hours and 330 GB.
+The scan (6 inclinations × 8 energies × 2000 photons) needs about 330 GB of disk; allow
+120 CPU hours. The tasks of the published scan took 64 hours together.
 
 ## Results
 
-No scan yet. The smoke study (`smoke.yaml`: the nominal 50.18°, 100 photons per energy) runs the
-whole chain in about 16 minutes on 8 cores and gives, as a check of the workflow and not a
-measurement:
+The [published scan](https://k4opt-dashboard.app.cern.ch/?study=9b5f2893-8664-4e0e-b673-c6e2b5b94753)
+holds the stochastic and the constant term, with their uncertainties, for 35°, 40°, 45°, 50° and
+50.18°, from 2000 photons at each of the eight energies. The candidate at 60° is invalid (see the
+geometry check above) and has no result.
+
+The smoke study (`smoke.yaml`: the nominal 50.18°, 100 photons per energy) runs the whole chain in
+about 16 minutes on 8 cores and gives, as a check of the workflow and not a measurement:
 
 | | smoke study (100 γ per energy) |
 | --- | --- |
