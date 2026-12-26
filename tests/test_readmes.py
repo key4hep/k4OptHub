@@ -77,7 +77,10 @@ def test_a_study_readme_has_what_the_catalog_shows(readme: Path) -> None:
 def test_every_evaluator_and_problem_has_a_title() -> None:
     titles = yaml.safe_load((ROOT / "titles.yaml").read_text())
     problems = {path.relative_to(ROOT).as_posix() for path in tracked("problems", "*.yaml")}
-    assert set(titles) == {name for name, _ in evaluators()} | problems
+    named = {name for name, _ in evaluators()} | problems
+    missing, unused = sorted(named - set(titles)), sorted(set(titles) - named)
+    assert not missing, f"add a title to titles.yaml for: {', '.join(missing)}"
+    assert not unused, f"titles.yaml names what is not there: {', '.join(unused)}"
     assert all(isinstance(title, str) and title.strip() for title in titles.values())
 
 
