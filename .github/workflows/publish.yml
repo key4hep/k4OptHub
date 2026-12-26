@@ -2,19 +2,23 @@ name: Publish
 
 # What this repository holds as one file, hub.json, which k4Opt Studio and the k4Opt documentation
 # show: exported with the pinned k4opt for every change, and published from main to
-# https://key4hep.github.io/k4OptHub/hub.json. Pages must be enabled in the repository's settings
-# with "GitHub Actions" as its source.
+# https://key4hep.github.io/k4OptHub/hub.json. For every change, the documentation is built with it.
+# Pages must be enabled in the repository's settings with "GitHub Actions" as its source.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * *"  # publishes again what failed to, before k4Opt's documentation is built
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# one run at a time on main, from the export to the deployment: an older export never replaces a
+# newer one, and of the runs that wait only the newest stays
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -39,14 +43,42 @@ jobs:
         with:
           path: site
 
+  docs:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: key4hep/k4Opt
+          path: k4Opt
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: exported
+      - name: The k4Opt documentation with this catalog, built strictly
+        run: |
+          tar -xf exported/artifact.tar -C exported
+          pip install -r k4Opt/docs/requirements.txt
+          # until k4Opt's script reads hub.json, it reads this checkout
+          python k4Opt/scripts/hub_catalog.py exported/hub.json ||
+            python k4Opt/scripts/hub_catalog.py --hub .
+          (cd k4Opt && zensical build --strict)
+      - name: The commands and YAML of k4OptHub's guides against the pinned k4opt
+        run: |
+          test -f k4Opt/docs/hub/index.md  # else there is nothing to check
+          pip install "$(grep '^k4opt @' requirements.txt)" pytest
+          # without conftest.py, which loads the evaluators (NumPy and SciPy come from the stack)
+          K4OPTHUB_GUIDES=k4Opt/docs/hub python -m pytest --noconftest tests/test_readmes.py
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: export
     runs-on: ubuntu-latest
-    # one deployment at a time: of those that wait, only the newest is published
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
