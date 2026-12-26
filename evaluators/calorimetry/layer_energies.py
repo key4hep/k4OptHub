@@ -12,20 +12,19 @@ It reads the simulated hits of one calorimeter (``hits``) and the generated part
 event by event, the active and the passive energy of every layer with the particle's true energy
 and direction (artifact ``layers``, a NumPy ``.npz`` file). It calibrates nothing.
 
-What is active and which layer a hit is in come from the hit's cell ID, decoded with the readout's
-ID encoding (``cell_id_encoding``, as in the compact file): a hit is active when its field
-``active_field`` is ``active_value``, and passive otherwise, which needs the passive material to be
-sensitive in the geometry. Settings, for ALLEGRO's ECAL barrel::
+What is active and which layer a hit is in come from the hit's cell ID, whose encoding the
+simulation writes into its file: a hit is active when its field ``active_field`` is
+``active_value``, and passive otherwise, which needs the passive material to be sensitive in the
+geometry. The defaults fit ALLEGRO's ECAL barrel::
 
-    cell_id_encoding: system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10
-    layers: 11
-    layer_field: layer     # the default
-    active_field: type     # the default
-    active_value: 0        # the default
+    layer_field: layer
+    active_field: type
+    active_value: 0
 
 An event without a hit in the calorimeter is an event that deposited nothing there, and is kept
-with zero energy. A missing collection, a hit outside the declared layers, or an event that does
-not hold exactly one generated particle fails the evaluation.
+with zero energy. The layers go up to the outermost one with a hit in the sample. A missing
+collection, a file without the encoding of its cell IDs, or an event that does not hold exactly one
+generated particle fails the evaluation.
 """
 
 from __future__ import annotations
@@ -52,11 +51,6 @@ class LayerEnergies(Evaluator):
         ),
     }
     settings = {
-        "cell_id_encoding": Setting(
-            str,
-            about="The readout's cell ID encoding, from the compact file (the id of its readout)",
-        ),
-        "layers": Setting(int, about="Number of longitudinal layers"),
         "layer_field": Setting("layer", about="Field of the cell ID that counts the layers"),
         "active_field": Setting(
             "type", about="Field of the cell ID that tells active from passive"
@@ -68,12 +62,6 @@ class LayerEnergies(Evaluator):
         "layers": "per event: active and passive energy per layer (GeV), true energy (GeV), "
         "polar and azimuthal angle (rad) of the generated particle; NumPy .npz"
     }
-
-    @classmethod
-    def check(cls, request):
-        super().check(request)
-        if wrong := calo_layers.mistake(request.settings):
-            cls.reject(wrong)
 
     def evaluate(self, request):
         file = request.inputs[self.stage]

@@ -15,4 +15,3 @@ evaluators:
     implementation: evaluators/calorimetry/layer_energies.py:LayerEnergies
     stage: simulation
     collections: {hits: ECalBarrelModuleThetaMerged}
-    settings: {cell_id_encoding: "system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10", layers: 11}

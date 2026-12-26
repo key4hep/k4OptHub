@@ -57,7 +57,6 @@ evaluators:
   calo.energy_resolution:
     implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
     collections: {hits: ECalBarrelModuleThetaMerged}
-    settings: {cell_id_encoding: "system:4,cryo:1,type:3,subtype:3,layer:8,module:11,theta:10", layers: 11}
     roles:
       energies:
         samples: [gamma_1gev, gamma_2gev, gamma_5gev, gamma_10gev, gamma_20gev, gamma_50gev, gamma_100gev, gamma_150gev]

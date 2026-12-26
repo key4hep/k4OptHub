@@ -35,16 +35,24 @@ def decode(ids: np.ndarray, field: tuple[int, int, bool]) -> np.ndarray:
     return values
 
 
-def mistake(settings) -> str | None:
-    """What is wrong with the ``settings`` that say how to read the layers, if anything is."""
-    try:
-        known = fields(settings["cell_id_encoding"])
-    except ValueError as exc:
-        return str(exc)
-    for key in ("layer_field", "active_field"):
-        if settings[key] not in known:
-            return f"{key} {settings[key]!r} is no field of the cell ID encoding"
-    return "layers must be at least 1" if settings["layers"] < 1 else None
+def encoding(path: Path, hits: str) -> dict[str, tuple[int, int, bool]]:
+    """The fields of the cell IDs of the collection ``hits``, as the simulation wrote them into the
+    metadata of its file ``path``. Raises ``ValueError`` if it did not."""
+    from podio.root_io import Reader
+
+    for frame in Reader(str(path)).get("metadata"):
+        try:
+            return fields(frame.get_parameter(f"{hits}__CellIDEncoding"))
+        except KeyError:  # not written in this one
+            continue
+    raise ValueError(f"the file does not say how the cell IDs of {hits!r} are encoded")
+
+
+def same_layers(energies: list[np.ndarray]) -> list[np.ndarray]:
+    """``energies`` (each events by layers) with as many layers as the one with the most: a layer
+    that a sample never reached holds no energy there."""
+    layers = max(e.shape[1] for e in energies)
+    return [np.pad(e, ((0, 0), (0, layers - e.shape[1]))) for e in energies]
 
 
 def read(path: Path, collections, settings, expected: int | None) -> dict[str, np.ndarray]:
@@ -52,6 +60,7 @@ def read(path: Path, collections, settings, expected: int | None) -> dict[str, n
     (GeV; events by layers), and the ``energy`` (GeV), ``theta`` and ``phi`` (rad) of the generated
     particle. ``collections`` names the calorimeter's ``hits`` and the generated ``particles``;
     ``settings`` are those of the evaluators here; ``expected`` is how many events there must be.
+    The layers go up to the outermost one with a hit in this file.
     Raises ``ValueError`` for a file that does not hold what it should."""
     import awkward as ak
     import uproot
@@ -92,15 +101,18 @@ def read(path: Path, collections, settings, expected: int | None) -> dict[str, n
     event = np.repeat(np.arange(events), counts)
     ids = ak.to_numpy(ak.flatten(cells[f"{hits}.cellID"])).astype(np.uint64)
     deposit = ak.to_numpy(ak.flatten(cells[f"{hits}.energy"])).astype(float)
-    encoding = fields(settings["cell_id_encoding"])
-    layer = decode(ids, encoding[settings["layer_field"]])
-    active = decode(ids, encoding[settings["active_field"]]) == settings["active_value"]
-    layers = settings["layers"]
-    if layer.size and (layer.min() < 0 or layer.max() >= layers):
-        raise ValueError(
-            f"hits in layer {int(layer.min())}..{int(layer.max())}, but the calorimeter has "
-            f"{layers} layers (0..{layers - 1}); check layers and the cell ID encoding"
-        )
+    known = encoding(path, hits)
+    for key in ("layer_field", "active_field"):
+        if settings[key] not in known:
+            raise ValueError(
+                f"{key} {settings[key]!r} is no field of the cell IDs of {hits!r}, which have "
+                f"{', '.join(known)}"
+            )
+    layer = decode(ids, known[settings["layer_field"]])
+    active = decode(ids, known[settings["active_field"]]) == settings["active_value"]
+    if layer.size and layer.min() < 0:
+        raise ValueError(f"hits in layer {int(layer.min())}: layers must be counted from 0")
+    layers = int(layer.max(initial=0)) + 1
     energies = {}
     for name, selected in (("active", active), ("passive", ~active)):
         summed = np.zeros((events, layers))

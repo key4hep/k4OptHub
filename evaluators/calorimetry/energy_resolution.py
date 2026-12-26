@@ -10,7 +10,8 @@ crystals. All cells of the collection are summed (no clustering, no noise), so i
 particles well inside one calorimeter, not near a boundary to another one.
 
 It reads the simulated hits of one particle at several energies, one sample per energy (role
-``energies``), and needs no other evaluator:
+``energies``), and needs no other evaluator. How the cell IDs are encoded is read from the
+simulation's file, and the layers go up to the outermost one hit in any sample:
 
 1. **Calibration**, on the even-numbered events of the samples whose energy is in
    ``calibration_energies`` (all, by default): the sampling fraction of each layer
@@ -157,11 +158,6 @@ class EnergyResolution(Evaluator):
         ),
     }
     settings = {
-        "cell_id_encoding": Setting(
-            str,
-            about="The readout's cell ID encoding, from the compact file (the id of its readout)",
-        ),
-        "layers": Setting(int, about="Number of longitudinal layers"),
         "layer_field": Setting("layer", about="Field of the cell ID that counts the layers"),
         "active_field": Setting(
             "type", about="Field of the cell ID that tells active from passive"
@@ -203,8 +199,6 @@ class EnergyResolution(Evaluator):
     def check(cls, request):
         super().check(request)
         s = request.settings
-        if wrong := calo_layers.mistake(s):
-            cls.reject(wrong)
         if s["bootstrap"] < 20:
             cls.reject("bootstrap must be at least 20 resamplings to estimate uncertainties")
         if s["window"] <= 0.5:
@@ -412,13 +406,11 @@ class EnergyResolution(Evaluator):
                     "passive": passive,
                 }
             )
-        layers = sorted(
-            {p["active"].shape[1:] for p in points} | {p["passive"].shape[1:] for p in points}
-        )
-        if len(layers) > 1:
-            self.invalid(
-                f"the samples do not all have the same layers (active and passive): {layers}"
-            )
+        if points:
+            for kind in ("active", "passive"):
+                widened = calo_layers.same_layers([p[kind] for p in points])
+                for point, energies in zip(points, widened, strict=True):
+                    point[kind] = energies
         points.sort(key=lambda p: p["energy"])
         energies = [p["energy"] for p in points]
         if len(set(energies)) != len(energies):

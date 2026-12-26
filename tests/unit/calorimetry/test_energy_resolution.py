@@ -25,7 +25,6 @@ import toys
 
 EVALUATOR = Path(__file__).resolve().parents[3] / "evaluators/calorimetry/energy_resolution.py"
 ENERGIES = (1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 150.0)
-READOUT = {"cell_id_encoding": "system:4,type:3,layer:8", "layers": 11}
 A, C = 0.08, 0.006  # the toy calorimeter's terms
 
 
@@ -52,7 +51,7 @@ def request_for(
     workdir.mkdir(exist_ok=True)
     cls = load_evaluator(f"{EVALUATOR}:EnergyResolution")
     return EvaluationRequest(
-        settings=with_defaults(cls, READOUT | (settings or {})),
+        settings=with_defaults(cls, settings or {}),
         collections=collection_names(cls, {"hits": "Hits"}),
         workdir=workdir,
         seed=seed,
@@ -131,14 +130,8 @@ def test_without_passive_energy_it_says_how_to_calibrate(tmp_path: Path, evaluat
             "do not all have one true energy",
         ),
         (lambda s: s.update(more=dict(s["gamma_1gev"])), "two samples have the same energy"),
-        (
-            lambda s: s["gamma_1gev"].update(
-                {k: s["gamma_1gev"][k][:, :-1] for k in ("active", "passive")}
-            ),
-            "do not all have the same layers",
-        ),
     ],
-    ids=["two energies", "mixed energies", "one energy twice", "different layers"],
+    ids=["two energies", "mixed energies", "one energy twice"],
 )
 def test_samples_that_cannot_be_measured_are_refused(
     tmp_path: Path, evaluator: type, change, message: str
@@ -147,6 +140,21 @@ def test_samples_that_cannot_be_measured_are_refused(
     change(samples)
     with pytest.raises(EvaluationInvalid, match=message):
         evaluator().evaluate(request_for(tmp_path, samples))
+
+
+def test_a_sample_that_never_reaches_the_last_layer_is_measured_too(
+    tmp_path: Path, evaluator: type
+) -> None:
+    samples = toy_samples(np.random.default_rng(17), 300)
+    for kind in ("active", "passive"):
+        samples["gamma_1gev"][kind][:, -1] = 0
+    (whole := tmp_path / "whole").mkdir()
+    (short := tmp_path / "short").mkdir()
+    expected = evaluator().evaluate(request_for(whole, samples))
+    for kind in ("active", "passive"):
+        samples["gamma_1gev"][kind] = samples["gamma_1gev"][kind][:, :-1]
+    found = evaluator().evaluate(request_for(short, samples))
+    assert found.measurements == expected.measurements
 
 
 def test_too_few_events_are_refused(tmp_path: Path, evaluator: type) -> None:
