@@ -30,7 +30,7 @@ simulation's file, and the layers go up to the outermost one hit in any sample:
    chi^2 is that of the correlated points.
 
 **Metrics a study can use** (objectives, constraints): ``stochastic_term``, ``constant_term``,
-their correlation, ``fit_chi2_per_ndf``, ``mean_sampling_fraction`` (the active over all
+their correlation, ``fit_chi2_per_ndf``, ``sampling_fraction`` (the active over all
 deposited energy of the calibration events), ``linearity`` (the largest deviation of the response
 at any energy from its mean) and sigma/E from the fit at each of the
 ``reference_energies`` (``resolution_at_10gev``, ``resolution_at_45p6gev``, ... by default; with
@@ -188,7 +188,7 @@ class EnergyResolution(Evaluator):
         (STAGE, "constant_term"): "%",
         (STAGE, "stochastic_constant_correlation"): "1",
         (STAGE, "fit_chi2_per_ndf"): "1",
-        (STAGE, "mean_sampling_fraction"): "1",
+        (STAGE, "sampling_fraction"): "1",
         (STAGE, "linearity"): "1",
     }
     artifacts = {
@@ -304,7 +304,7 @@ class EnergyResolution(Evaluator):
             measured("constant_term", 100 * nominal.c, "%", 100 * sigma_c),
             measured("stochastic_constant_correlation", correlation, "1"),
             measured("fit_chi2_per_ndf", nominal.chi2 / max(nominal.ndf, 1), "1"),
-            measured("mean_sampling_fraction", active_share(calibration), "1"),
+            measured("sampling_fraction", active_share(calibration), "1"),
             measured(
                 "linearity",
                 float(linearity(response)),

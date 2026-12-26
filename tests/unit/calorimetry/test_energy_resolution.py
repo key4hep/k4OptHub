@@ -81,7 +81,7 @@ def test_the_terms_of_a_toy_calorimeter_are_found(tmp_path: Path, evaluator: typ
     assert abs(c - 100 * C) < 4 * sigma_c
     response, sigma_response = value(result, "response_10gev")
     assert abs(response - 1.0) < 4 * sigma_response
-    assert value(result, "mean_sampling_fraction")[0] == pytest.approx(
+    assert value(result, "sampling_fraction")[0] == pytest.approx(
         np.sum(toys.SF * toys.PROFILE) / np.sum(toys.PROFILE), rel=1e-2
     )
     assert set(result.artifacts) == {"summary"}
@@ -179,7 +179,7 @@ def test_a_few_stray_hits_in_the_outermost_layer_change_nothing(
                 samples["gamma_150gev"][kind][list(events), 10] = deposit
         (directory := tmp_path / str(stray)).mkdir()
         results.append(evaluator().evaluate(request_for(directory, samples, {"bootstrap": 50})))
-    for metric in ("stochastic_term", "constant_term", "mean_sampling_fraction"):
+    for metric in ("stochastic_term", "constant_term", "sampling_fraction"):
         without, with_stray = (value(result, metric)[0] for result in results)
         assert with_stray == pytest.approx(without, rel=2e-3)
 
