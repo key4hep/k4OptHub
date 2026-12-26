@@ -44,7 +44,7 @@ jobs:
         run: |
           docker run --rm --volume /cvmfs:/cvmfs:shared --volume "${PWD}:/workspace" \
             --workdir /workspace -e CI=true -e K4OPTHUB_GUIDES=/workspace/k4Opt/docs/hub \
-            ghcr.io/key4hep/key4hep-images/alma9 bash -c 'source setup.sh && test -d "${K4GEO:-}" && python -m pytest tests'
+            ghcr.io/key4hep/key4hep-images/alma9 bash -c 'source setup.sh && test -d "${K4GEO:-}" && python -m pytest tests && k4opt hub export --output generated/hub.json'
 
       - name: Propose the pin
         if: steps.pin.outputs.changed

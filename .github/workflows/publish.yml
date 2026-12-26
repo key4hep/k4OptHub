@@ -1,0 +1,101 @@
+name: Publish
+
+# What this repository holds as one file, hub.json, which k4Opt Studio and the k4Opt documentation
+# show: exported with the pinned k4opt for every change, and published from main to
+# https://key4hep.github.io/k4OptHub/hub.json once the documentation builds with it.
+# Pages must be enabled in the repository's settings with "GitHub Actions" as its source.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * *"  # publishes again what failed to, before k4Opt's documentation is built
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one run at a time on main, from the export to the deployment: an older export never replaces a
+# newer one, and of the runs that wait only the newest stays
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cvmfs-contrib/github-action-cvmfs@v5
+      - name: Export in the Key4hep container
+        run: |
+          docker run --rm --volume /cvmfs:/cvmfs:shared --volume "${PWD}:/workspace" \
+            --workdir /workspace -e CI=true ghcr.io/key4hep/key4hep-images/alma9 bash -c '
+            set -e
+            source setup.sh
+            k4opt hub export --output generated/hub.json'
+          # who opens the address of the site itself is led to the catalog
+          mkdir site
+          cp generated/hub.json site/
+          echo '<meta http-equiv="refresh" content="0; url=https://key4hep.github.io/k4Opt/hub/">' > site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  docs:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: key4hep/k4Opt
+          path: k4Opt
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: exported
+      - name: The k4Opt documentation with this catalog, built strictly
+        run: |
+          tar -xf exported/artifact.tar -C exported
+          pip install -r k4Opt/docs/requirements.txt
+          # until k4Opt's script reads hub.json, it reads this checkout
+          python k4Opt/scripts/hub_catalog.py exported/hub.json ||
+            python k4Opt/scripts/hub_catalog.py --hub .
+          (cd k4Opt && zensical build --strict)
+      - name: The commands and YAML of k4OptHub's guides against the pinned k4opt
+        run: |
+          test -f k4Opt/docs/hub/index.md  # else there is nothing to check
+          pip install "$(grep '^k4opt @' requirements.txt)" pytest
+          # without conftest.py, which loads the evaluators (NumPy and SciPy come from the stack)
+          K4OPTHUB_GUIDES=k4Opt/docs/hub python -m pytest --noconftest tests/test_readmes.py
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [export, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # an older run started again must not replace what a newer one published
+      - id: newest
+        name: Is this still the newest commit of main?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          echo "main is at ${main}, this run at ${GITHUB_SHA}"
+          if [ "${main}" = "${GITHUB_SHA}" ]; then echo "yes=true" >> "${GITHUB_OUTPUT}"; fi
+      - id: deployment
+        if: steps.newest.outputs.yes == 'true'
+        uses: actions/deploy-pages@v5
