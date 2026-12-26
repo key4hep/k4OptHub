@@ -64,9 +64,7 @@ jobs:
         run: |
           tar -xf exported/artifact.tar -C exported
           pip install -r k4Opt/docs/requirements.txt
-          # until k4Opt's script reads hub.json, it reads this checkout
-          python k4Opt/scripts/hub_catalog.py exported/hub.json ||
-            python k4Opt/scripts/hub_catalog.py --hub .
+          python k4Opt/scripts/hub_catalog.py exported/hub.json
           (cd k4Opt && zensical build --strict)
       - name: The commands and YAML of k4OptHub's guides against the pinned k4opt
         run: |
