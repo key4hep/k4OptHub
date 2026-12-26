@@ -31,6 +31,7 @@ class GeometryCheck(Evaluator):
     name, version = "geometry.check", "1"
     title = "Geometry and overlap check"
     labels = {"Detector": ["Whole detector"], "Measures": ["Geometry"]}
+    required = True  # a candidate with overlaps is invalid, not measured
     settings = {
         "overlaps_in": Setting(
             str, about="The subdetector to check, by its name in the compact file"
