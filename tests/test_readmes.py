@@ -1,7 +1,7 @@
-"""The READMEs are the pages of k4OptHub's catalog in the k4Opt documentation, which is generated
-from them: every study README has what the catalog shows (topics, title, status, question), and
-every k4opt command and YAML block in the READMEs works with the k4opt this repository pins. Every
-problem has a title for it (titles.yaml), and every evaluator says where it applies.
+"""The Hub of k4Opt Studio shows what the READMEs say: every study README has what the catalog
+holds (topics, title, status, question), and every k4opt command and YAML block in the READMEs
+works with the k4opt this repository pins. Every problem has a title for it (titles.yaml), and every
+evaluator says where it applies.
 With K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the
 guides are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
 
