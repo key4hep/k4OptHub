@@ -1,6 +1,6 @@
 # The labels an evaluator may have, by group. k4opt Studio shows the groups in this order, and the
 # first one in its list. A group that an evaluator leaves out does not restrict it.
 Detector: [Whole detector, Vertex detector, Tracker, Particle identification, ECAL, HCAL, Muon system, Luminosity calorimeter]
-Technology: [Silicon, Drift chamber, Straw tubes, TPC, RICH, Silicon–tungsten, Noble liquid, Crystals, Dual readout, Scintillator tiles, RPC, µRWELL]
-Events: [Single particles, Photons, Electrons, Muons, Charged hadrons, Neutral hadrons, Neutral pions, Jets, Physics events, Beam background]
-Measures: [Energy resolution, Energy response, Momentum resolution, Angular resolution, Impact parameter, Shower shape, Photon separation, Particle identification, Jet energy resolution, Flavor tagging, Timing, Occupancy, Hits, Material budget, Channel count, Geometry]
+Technology: [Silicon, Drift chamber, Straw tubes, TPC, RICH, Silicon-tungsten, Noble liquid, Crystals, Dual readout, Scintillator tiles, RPC, µRWELL]
+Events: [Single particles, Photons, Electrons, Muons, Taus, Charged hadrons, Neutral hadrons, Neutral pions, Jets, Physics events, Beam background]
+Measures: [Energy resolution, Energy response, Momentum resolution, Angular resolution, Position resolution, Tracking efficiency, Impact parameter, Shower shape, Photon separation, Particle identification, Jet energy resolution, Flavor tagging, Timing, Occupancy, Hits, Material budget, Channel count, Geometry]
