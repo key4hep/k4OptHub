@@ -1,15 +1,16 @@
 name: Publish
 
-# What this repository holds as one file, hub.json, which k4Opt Studio and the k4Opt documentation
-# show: exported with the pinned k4opt for every change, and published from main to
-# https://key4hep.github.io/k4OptHub/hub.json once the documentation builds with it.
+# What this repository holds as one file, hub.json, which k4Opt Studio shows: exported with the
+# pinned k4opt for every change, and published from main to
+# https://key4hep.github.io/k4OptHub/hub.json. The guides to k4OptHub, in the k4Opt documentation,
+# are checked against the pinned k4opt.
 # Pages must be enabled in the repository's settings with "GitHub Actions" as its source.
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "0 5 * * *"  # publishes again what failed to, before k4Opt's documentation is built
+    - cron: "0 5 * * *"  # publishes again what failed to
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
             set -e
             source setup.sh
             k4opt hub export --output generated/hub.json'
-          # who opens the address of the site itself is led to the catalog
+          # who opens the address of the site itself is led to the documentation
           mkdir site
           cp generated/hub.json site/
           echo '<meta http-equiv="refresh" content="0; url=https://key4hep.github.io/k4Opt/hub/">' > site/index.html
@@ -43,8 +44,7 @@ jobs:
         with:
           path: site
 
-  docs:
-    needs: export
+  guides:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,16 +56,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v8
-        with:
-          name: github-pages
-          path: exported
-      - name: The k4Opt documentation with this catalog, built strictly
-        run: |
-          tar -xf exported/artifact.tar -C exported
-          pip install -r k4Opt/docs/requirements.txt
-          python k4Opt/scripts/hub_catalog.py exported/hub.json
-          (cd k4Opt && zensical build --strict)
       - name: The commands and YAML of k4OptHub's guides against the pinned k4opt
         run: |
           test -f k4Opt/docs/hub/index.md  # else there is nothing to check
@@ -75,7 +65,7 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [export, docs]
+    needs: [export, guides]
     runs-on: ubuntu-latest
     permissions:
       contents: read

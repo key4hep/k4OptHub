@@ -135,15 +135,8 @@ published scan took 64 hours together: allow 8 to 10 hours with 8 workers.
 ## Results
 
 The [published scan](https://k4opt-dashboard.app.cern.ch/?study=9b5f2893-8664-4e0e-b673-c6e2b5b94753)
-simulated 2000 photons at each of the eight energies. Half of them calibrate, the other half measure:
-
-| inclination | stochastic term a | constant term c | fit χ² / ndf |
-| ---: | ---: | ---: | ---: |
-| 35° | 7.82 ± 0.13 % √GeV | 0.52 ± 0.05 % | 1.7 |
-| 40° | 7.67 ± 0.12 % √GeV | 0.49 ± 0.05 % | 2.4 |
-| 45° | 7.72 ± 0.11 % √GeV | 0.58 ± 0.05 % | 1.2 |
-| 50° | 7.21 ± 0.13 % √GeV | 0.72 ± 0.04 % | 0.6 |
-| 50.18° (ALLEGRO) | 7.40 ± 0.14 % √GeV | 0.62 ± 0.05 % | 1.4 |
+holds the numbers: the stochastic term a and the constant term c at each inclination, from 2000 photons
+at each of the eight energies. Half of them calibrate, the other half measure. To read them:
 
 - 50° and 50.18° are almost the same detector. Their results differ by about 1σ in a and 1.5σ in c, so
   read differences of this size between other inclinations with caution.
