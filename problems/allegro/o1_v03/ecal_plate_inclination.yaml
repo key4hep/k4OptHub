@@ -7,8 +7,9 @@ name: allegro-ecal-plate-inclination
 geometry:
   file: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
   description: >-
-    For each inclination, the plates and readout layers are adapted to it. The inner and outer
-    radius and the absorber and PCB thickness stay as in ALLEGRO o1_v03.
+    The inclination cannot be changed alone: the number of plates and the length of the readout
+    layers have to be adapted to it. The inner and outer radius and the thickness of the absorbers
+    and of the readout electrodes (PCB) stay as in ALLEGRO o1_v03.
   changes:
     - title: Number of plates
       description: >-
@@ -22,8 +23,8 @@ geometry:
     - title: Liquid-argon gap
       description: >-
         The gap that this number of plates leaves. At the inner radius it is approximately the nominal
-        1.246 mm on each side of the electrode (within 3 µm per side for 35° to 60°); it widens
-        towards the outer radius.
+        1.246 mm on each side of the electrode (calculated: within 3 µm per side for 35° to
+        60°); it widens towards the outer radius.
       set:
         # both sides together
         EM_barrel.active.thickness: 2*EMBarrel_rmin*cos(InclinationAngle)*sin(pi/ECalBarrelNumPlanes) - Pb_thickness - Steel_thickness - Glue_thickness - readout_thickness
@@ -33,7 +34,7 @@ geometry:
         of it.
       set:
         # nominal lengths in cm, from the XML of o1_v03; they add up to 57.39372 cm, the plate length
-        # at 50.18 deg
+        # at 50.18 deg (layer 11 without the 0.1 um the XML takes off it)
         EM_barrel.layers.layer[1].thickness: planeLength*2.33596/57.39372
         EM_barrel.layers.layer[2].thickness: planeLength*4.75685/57.39372
         EM_barrel.layers.layer[3].thickness: planeLength*4.89843/57.39372
@@ -48,8 +49,8 @@ geometry:
     - title: Energy recorded in absorbers and PCB
       description: >-
         Needed to measure each layer's sampling fraction; does not depend on the inclination.
-        Materials and dimensions stay the same, but the PCB is split by layer, which slightly changes
-        the Geant4 steps.
+        Materials and dimensions stay the same, but the absorbers and the PCB are split by layer,
+        which slightly changes the Geant4 steps.
       set:
         EM_barrel.passive.inner.sensitive: true
         EM_barrel.passive.innerMax.sensitive: true

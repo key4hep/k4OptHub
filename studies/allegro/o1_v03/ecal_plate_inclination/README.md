@@ -19,14 +19,15 @@ change for other inclinations?
 The inclination cannot be changed on its own: the number of plates and the length of the
 readout layers along the plate depend on it. The problem
 ([`ecal_plate_inclination.yaml`](../../../../problems/allegro/o1_v03/ecal_plate_inclination.yaml))
-therefore defines a family of designs. For every inclination it keeps:
+therefore defines a family of designs. These stay the same for every inclination:
 
 - the absorber (1.8 mm Pb + 0.2 mm steel and glue) and the PCB (1.2 mm);
-- approximately, the LAr gap at the inner radius: 1.246 mm on each side of the electrode, within
-  3 µm per side from 35° to 60° (calculated), because the number of plates is rounded to an even
-  number;
 - the inner and outer radius of the calorimeter;
 - the 11 readout layers, each the same fraction of the plate length as in ALLEGRO o1_v03.
+
+The LAr gap at the inner radius stays nearly the same: 1.246 mm on each side of the electrode,
+within 3 µm per side from 35° to 60° (calculated). It cannot be exact, because the number of plates
+is rounded to an even number.
 
 The number of plates follows from the inclination. With it, other quantities change too:
 
@@ -95,7 +96,7 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
 - **Instrumented absorbers**: with sensitive absorbers the detector simulates the same active
   energy (2000 photons at 10 GeV: mean 1.5945 vs 1.5922 GeV, core width 45.7 vs 45.1 MeV,
   KS p = 0.15; 200 photons at 100 GeV: mean 16.41 vs 16.42 GeV). Events are not identical
-  one by one: making the absorbers sensitive splits the PCB into one volume per layer, which
+  one by one: making the absorbers and the PCB sensitive splits them into one volume per layer, which
   changes the Geant4 stepping.
 - **Per-layer calibration matters**: at 10 GeV (2000 photons, calibration and measurement on
   separate halves), one sampling fraction for all layers gives σ/E = 3.5%, per-layer sampling
@@ -160,7 +161,7 @@ about 16 minutes on 8 cores and gives, as a check of the workflow and not a meas
 
 ## Open questions for ALLEGRO calorimeter experts
 
-1. Which design family is most relevant: fixed inner gap (this study), fixed number of plates,
+1. Which design family is most relevant: nearly constant inner gap (this study), fixed number of plates,
    or fixed mean sampling fraction?
 2. Is scaling all 11 layers with the plate length acceptable, rather than keeping the cell
    corners aligned (which would change the number of layers)?
