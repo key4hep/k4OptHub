@@ -19,10 +19,12 @@ change for other inclinations?
 The inclination cannot be changed on its own: the number of plates and the length of the
 readout layers along the plate depend on it. The problem
 ([`ecal_plate_inclination.yaml`](../../../../problems/allegro/o1_v03/ecal_plate_inclination.yaml))
-therefore defines a family of designs. For every inclination it keeps fixed:
+therefore defines a family of designs. For every inclination it keeps:
 
-- the LAr gap at the inner radius (1.246 mm), the absorber (1.8 mm Pb + 0.2 mm steel and glue)
-  and the PCB (1.2 mm);
+- the absorber (1.8 mm Pb + 0.2 mm steel and glue) and the PCB (1.2 mm);
+- approximately, the LAr gap at the inner radius: 1.246 mm on each side of the electrode, within
+  3 µm per side from 35° to 60° (calculated), because the number of plates is rounded to an even
+  number;
 - the inner and outer radius of the calorimeter;
 - the 11 readout layers, each the same fraction of the plate length as in ALLEGRO o1_v03.
 
