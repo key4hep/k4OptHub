@@ -22,14 +22,25 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 
-from k4opt.evaluation import EvaluationResult, Evaluator, Measurement
+from k4opt.evaluation import EvaluationResult, Evaluator, Measurement, Setting
 
 import dd4hep_geometry
 
 
 class GeometryCheck(Evaluator):
     name, version = "geometry.check", "1"
-    settings = {"overlaps_in": str, "quantities": {}, "tolerance": 0.01, "sampling": 200000}
+    title = "Geometry and overlap check"
+    labels = {"Detector": ["Whole detector"], "Measures": ["Geometry"]}
+    settings = {
+        "overlaps_in": Setting(
+            str, about="The subdetector to check, by its name in the compact file"
+        ),
+        "quantities": Setting(
+            {}, about="Expressions of the geometry to report, each with its unit"
+        ),
+        "tolerance": Setting(0.01, about="Overlaps up to this are ignored, in mm"),
+        "sampling": Setting(200000, about="Random points per volume to look for overlaps with"),
+    }
     metrics = {("geometry", "overlaps"): "1", ("geometry", "volume_ids_out_of_range"): "1"}
 
     @classmethod

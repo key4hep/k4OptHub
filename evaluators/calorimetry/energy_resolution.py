@@ -1,13 +1,16 @@
 """``calo.energy_resolution``: the energy resolution of a sampling calorimeter for single particles,
 calibrated layer by layer from the same candidate's events, and its energy dependence.
 
-**For which calorimeters.** Those ``calo.layer_energies`` applies to: its calibration is the
-sampling fraction of each layer, which needs the passive deposits. All cells of the collection
-are summed (no clustering, no noise), so it measures single particles well inside one
-calorimeter, not near a boundary to another one.
+**For which calorimeters.** Layered sampling calorimeters whose readout records the passive
+material too, in the same hit collection as the active material, with the layer and whether a hit
+is active in the cell ID: its calibration is the sampling fraction of each layer, which needs the
+passive deposits. In Key4hep today, these are the noble-liquid calorimeters of ALLEGRO once their
+absorbers are made sensitive; not CLD's silicon-tungsten ECAL, IDEA's dual-readout calorimeter or
+crystals. All cells of the collection are summed (no clustering, no noise), so it measures single
+particles well inside one calorimeter, not near a boundary to another one.
 
-It combines the samples of one particle at several energies, each measured by
-``calo.layer_energies`` (role ``points``):
+It reads the simulated hits of one particle at several energies, one sample per energy (role
+``energies``), and needs no other evaluator:
 
 1. **Calibration**, on the even-numbered events of the samples whose energy is in
    ``calibration_energies`` (all, by default): the sampling fraction of each layer
@@ -49,13 +52,16 @@ import math
 
 import numpy as np
 from k4opt.evaluation import (
+    Collection,
     EvaluationContractError,
     EvaluationResult,
     Evaluator,
     Measurement,
     Role,
+    Setting,
 )
 
+import calo_layers
 import resolution_fit
 import sampling_calibration
 
@@ -132,13 +138,42 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
 
 class EnergyResolution(Evaluator):
     name, version = "calo.energy_resolution", "1"
-    roles = {"points": Role(many=True, artifacts=("layers",))}
+    title = "Calorimeter energy resolution"
+    labels = {
+        "Detector": ["ECAL"],
+        "Technology": ["Noble liquid"],
+        "Events": ["Single particles"],
+        "Measures": ["Energy resolution"],
+    }
+    roles = {
+        "energies": Role(
+            many=True, stage="simulation", about="One particle at three or more energies"
+        )
+    }
+    collections = {
+        "hits": Collection("SimCalorimeterHit", about="The simulated hits of the calorimeter"),
+        "particles": Collection(
+            "MCParticle", default="MCParticles", about="The generated particles"
+        ),
+    }
     settings = {
-        "calibration_energies": [],  # GeV; empty: every energy
-        "reference_energies": [10.0, 45.6, 100.0],  # GeV: sigma/E from the fit is reported there
-        "window": 2.0,  # the core: within +-window sigma
-        "bootstrap": 200,
-        "min_events": 50,  # per sample, in each half
+        "cell_id_encoding": Setting(
+            str,
+            about="The readout's cell ID encoding, from the compact file (the id of its readout)",
+        ),
+        "layers": Setting(int, about="Number of longitudinal layers"),
+        "layer_field": Setting("layer", about="Field of the cell ID that counts the layers"),
+        "active_field": Setting(
+            "type", about="Field of the cell ID that tells active from passive"
+        ),
+        "active_value": Setting(0, about="What that field is in the active material"),
+        "calibration_energies": Setting([], about="Energies to calibrate with, in GeV; none: all"),
+        "reference_energies": Setting(
+            [10.0, 45.6, 100.0], about="Energies to report the fitted resolution at, in GeV"
+        ),
+        "window": Setting(2.0, about="Half width of the Gaussian core, in standard deviations"),
+        "bootstrap": Setting(200, about="Number of resamplings for the uncertainties"),
+        "min_events": Setting(50, about="Fewest events per sample, in each half"),
     }
     metrics = {
         (STAGE, "stochastic_term"): "% sqrt(GeV)",
@@ -168,6 +203,8 @@ class EnergyResolution(Evaluator):
     def check(cls, request):
         super().check(request)
         s = request.settings
+        if wrong := calo_layers.mistake(s):
+            cls.reject(wrong)
         if s["bootstrap"] < 20:
             cls.reject("bootstrap must be at least 20 resamplings to estimate uncertainties")
         if s["window"] <= 0.5:
@@ -353,12 +390,15 @@ class EnergyResolution(Evaluator):
             )
 
     def _points(self, request):
-        """Each sample's events (from ``calo.layer_energies``), with its one true energy, sorted
-        by energy."""
+        """Each sample's events, with its one true energy, sorted by energy."""
         points = []
-        for item in request.roles["points"]:
-            with np.load(item.artifacts["layers"].path) as data:
-                active, passive, true = data["active"], data["passive"], data["energy"]
+        for item in request.roles["energies"]:
+            file = item.artifacts[item.stage].path
+            try:
+                data = calo_layers.read(file, request.collections, request.settings, item.events)
+            except ValueError as exc:
+                self.fail(f"sample {item.sample}: {exc}")
+            active, passive, true = data["active"], data["passive"], data["energy"]
             if true.size == 0:
                 self.invalid(f"sample {item.sample} holds no events")
             energy = float(np.median(true))

@@ -1,7 +1,7 @@
 """The READMEs are the pages of k4OptHub's catalog in the k4Opt documentation, which is generated
 from them: every study README has what the catalog shows (topics, title, status, question), and
 every k4opt command and YAML block in the READMEs works with the k4opt this repository pins. Every
-evaluator and problem has a title for it (titles.yaml), and every evaluator says where it applies.
+problem has a title for it (titles.yaml), and every evaluator says where it applies.
 With K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the
 guides are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
 
@@ -74,10 +74,10 @@ def test_a_study_readme_has_what_the_catalog_shows(readme: Path) -> None:
     assert re.search(r"^## Question\n+\S", body, re.M), "a section ## Question"
 
 
-def test_every_evaluator_and_problem_has_a_title() -> None:
+def test_every_problem_has_a_title() -> None:
     titles = yaml.safe_load((ROOT / "titles.yaml").read_text())
     problems = {path.relative_to(ROOT).as_posix() for path in tracked("problems", "*.yaml")}
-    assert set(titles) == {name for name, _ in evaluators()} | problems
+    assert set(titles) == problems
     assert all(isinstance(title, str) and title.strip() for title in titles.values())
 
 

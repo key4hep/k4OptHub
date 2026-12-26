@@ -15,14 +15,17 @@ from k4opt.evaluation import (
     EvaluationInvalid,
     EvaluationRequest,
     RoleInput,
+    collection_names,
     load_evaluator,
     with_defaults,
 )
 
+import calo_layers
 import toys
 
 EVALUATOR = Path(__file__).resolve().parents[3] / "evaluators/calorimetry/energy_resolution.py"
 ENERGIES = (1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 150.0)
+READOUT = {"cell_id_encoding": "system:4,type:3,layer:8", "layers": 11}
 A, C = 0.08, 0.006  # the toy calorimeter's terms
 
 
@@ -31,24 +34,29 @@ def evaluator() -> type:
     return load_evaluator(f"{EVALUATOR}:EnergyResolution")
 
 
+@pytest.fixture(autouse=True)
+def read_toys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The toys are arrays of layer energies: they are read as they are, not from hits."""
+    monkeypatch.setattr(calo_layers, "read", lambda path, *_: dict(np.load(path)))
+
+
 def request_for(
     tmp: Path, samples: dict[str, dict], settings: dict | None = None, seed: int = 1
 ) -> EvaluationRequest:
     inputs = []
     for name, data in samples.items():
         path = toys.write(tmp / f"{name}.npz", data)
-        artifact = Artifact(f"{name}/calo.layer_energies#layers", path, path.stat().st_size)
-        inputs.append(
-            RoleInput(sample=name, binding="calo.layer_energies", artifacts={"layers": artifact})
-        )
+        artifact = Artifact(f"{name}/simulation#events", path, path.stat().st_size)
+        inputs.append(RoleInput(name, stage="simulation", artifacts={"simulation": artifact}))
     workdir = tmp / "work"
     workdir.mkdir(exist_ok=True)
     cls = load_evaluator(f"{EVALUATOR}:EnergyResolution")
     return EvaluationRequest(
-        settings=with_defaults(cls, settings or {}),
+        settings=with_defaults(cls, READOUT | (settings or {})),
+        collections=collection_names(cls, {"hits": "Hits"}),
         workdir=workdir,
         seed=seed,
-        roles={"points": tuple(inputs)},
+        roles={"energies": tuple(inputs)},
     )
 
 

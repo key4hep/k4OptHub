@@ -9,7 +9,7 @@ import pytest
 import resolution_fit
 import sampling_calibration
 import toys
-from layer_energies import decode, fields
+from calo_layers import decode, fields
 
 
 def test_a_gaussian_cut_at_two_sigma_keeps_0_774_of_its_variance() -> None:

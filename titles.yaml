@@ -1,5 +1,2 @@
-# What the catalog calls each evaluator, by the name it declares, and each problem, by its path.
-calo.energy_resolution: Calorimeter energy resolution
-calo.layer_energies: Energy deposited in each calorimeter layer
-geometry.check: Geometry and overlap check
+# What the catalog calls each problem, by its path. An evaluator says its title itself.
 problems/allegro/o1_v03/ecal_plate_inclination.yaml: Plate inclination of the ALLEGRO ECAL
