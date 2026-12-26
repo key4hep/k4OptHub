@@ -108,8 +108,9 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
   corrected for).
 - **Every inclination simulates**: five 50 GeV photons at each of the six angles; every hit's
   plate number is below the geometry's number of plates and within the readout's 11 bits.
-- **Evaluators**: tested on toy calorimeters with known resolution; over 40 toy experiments the
-  quoted uncertainties of a and c cover the true values (pull width ≈ 1). The layer energies
+- **Evaluators**: tested on toy calorimeters with known resolution. Over 200 toy experiments with
+  the scan's energies and numbers of events, a and c are right on average and scatter about 10%
+  more than their quoted uncertainties. The layer energies
   agree exactly with an independent extraction of the same files.
 
 ## Running
@@ -145,7 +146,7 @@ simulated 2000 photons at each of the eight energies. Half of them calibrate, th
 | 50.18° (ALLEGRO) | 7.40 ± 0.14 % √GeV | 0.62 ± 0.05 % | 1.4 |
 
 - 50° and 50.18° are almost the same detector. Their results differ by about 1σ in a and 1.5σ in c, so
-  differences of this size between other inclinations mean nothing.
+  read differences of this size between other inclinations with caution.
 - a and c are anticorrelated (correlation about −0.5): compare them together.
 - The fit at 40° is poor (χ² / ndf = 2.4 for 6 degrees of freedom, p ≈ 0.03).
 - The candidate at 60° is invalid. The page still shows numbers for it: do not use them, they come
