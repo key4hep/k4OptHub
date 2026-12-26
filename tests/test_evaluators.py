@@ -3,7 +3,6 @@ physicist who adds one to a problem needs no other. Needs no Key4hep stack."""
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
@@ -12,24 +11,19 @@ from k4opt.evaluation import (
     declared_collections,
     declared_labels,
     declared_roles,
-    load_evaluator,
 )
+from k4opt.hub.checkout import open_hub
+from k4opt.hub.evaluators import load_evaluators
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = yaml.safe_load((ROOT / "labels.yaml").read_text())
+EVALUATORS = load_evaluators(open_hub(ROOT))
+"""Those the catalog shows, by ``FILE.py:Class``."""
 
 
-EVALUATORS = [
-    f"{path.relative_to(ROOT).as_posix()}:{node.name}"
-    for path in sorted((ROOT / "evaluators").rglob("*.py"))
-    for node in ast.parse(path.read_text()).body
-    if isinstance(node, ast.ClassDef) and "Evaluator" in map(ast.unparse, node.bases)
-]
-
-
-@pytest.fixture(params=EVALUATORS)
+@pytest.fixture(params=EVALUATORS.values(), ids=EVALUATORS)
 def evaluator(request) -> type:
-    return load_evaluator(str(ROOT / request.param))
+    return request.param
 
 
 def test_it_has_a_title_and_labels(evaluator: type) -> None:
