@@ -11,7 +11,10 @@ calorimeter, between its layers' sensitive parts and behind it is not corrected 
 
 Only a few showers reach the outermost layers of a deep calorimeter, too few to calibrate them each
 on its own: those that hold less than ``LEAST`` of the energy are calibrated together with the
-layer before them (``layer_groups``).
+layer before them (``layer_groups``). Which layers are joined is decided once from all calibration
+events, not for each bootstrap resampling. In toy calorimeters whose outermost layer holds about
+``LEAST`` of the energy, joining it or not changes a and c by less than 0.1 of their uncertainty on
+average (up to about 1 in single experiments), and their scatter stays the same.
 """
 
 from __future__ import annotations
