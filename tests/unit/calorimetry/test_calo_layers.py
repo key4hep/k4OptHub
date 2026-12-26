@@ -138,7 +138,7 @@ def test_the_evaluators_read_the_files_of_the_samples(tmp_path: Path) -> None:
     result = resolution().evaluate(request)
     values = {m.metric: m.value for m in result.measurements}
     assert result.status == "valid"
-    assert values["mean_sampling_fraction"] == pytest.approx(0.2, rel=0.02)
+    assert values["sampling_fraction"] == pytest.approx(0.2, rel=0.02)
     assert values["response_20gev"] == pytest.approx(1.0, rel=0.03)
     wrong = replace(inputs[0], events=61)
     with pytest.raises(EvaluationFailed, match="gamma_5: the simulation holds 60 events"):
