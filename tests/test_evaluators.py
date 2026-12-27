@@ -43,6 +43,12 @@ def test_it_says_what_to_fill_in(evaluator: type) -> None:
     assert not [key for key, each in given.items() if not told(each)], "about=..."
 
 
+def test_it_says_how_it_measures_and_what(evaluator: type) -> None:
+    assert told(evaluator), 'about = "..."'
+    plain = [key for key, each in (evaluator.metrics or {}).items() if not told(each)]
+    assert not plain, "Metric(unit, about=...)"
+
+
 def told(declared: object) -> bool:
     return bool(getattr(declared, "about", None))
 

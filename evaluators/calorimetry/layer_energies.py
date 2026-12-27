@@ -31,7 +31,7 @@ generated particle fails the evaluation.
 from __future__ import annotations
 
 import numpy as np
-from k4opt.evaluation import Collection, EvaluationResult, Evaluator, Measurement, Setting
+from k4opt.evaluation import Collection, EvaluationResult, Evaluator, Measurement, Metric, Setting
 
 import calo_layers
 
@@ -39,6 +39,10 @@ import calo_layers
 class LayerEnergies(Evaluator):
     name, version, stage = "calo.layer_energies", "1", "simulation"
     title = "Energy deposited in each calorimeter layer"
+    about = (
+        "Adds up the simulated hits of each event, without a calibration. Events that leave no "
+        "energy in the calorimeter count, too."
+    )
     labels = {
         "Detector": ["ECAL"],
         "Technology": ["Noble liquid"],
@@ -58,7 +62,12 @@ class LayerEnergies(Evaluator):
         ),
         "active_value": Setting(0, about="What that field is in the active material"),
     }
-    metrics = {"active_energy": "GeV", "visible_fraction": "1"}
+    metrics = {
+        "active_energy": Metric("GeV", about="Mean energy per event in the active material"),
+        "visible_fraction": Metric(
+            "1", about="Mean share of the particle's energy deposited in active or passive material"
+        ),
+    }
     artifacts = {
         "layers": "per event: active and passive energy per layer (GeV), true energy (GeV), "
         "polar and azimuthal angle (rad) of the generated particle; NumPy .npz"

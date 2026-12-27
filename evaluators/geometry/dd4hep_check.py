@@ -22,7 +22,7 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 
-from k4opt.evaluation import EvaluationResult, Evaluator, Measurement, Setting
+from k4opt.evaluation import EvaluationResult, Evaluator, Measurement, Metric, Setting
 
 import dd4hep_geometry
 
@@ -30,6 +30,11 @@ import dd4hep_geometry
 class GeometryCheck(Evaluator):
     name, version = "geometry.check", "1"
     title = "Geometry and overlap check"
+    about = (
+        "Builds the geometry with DD4hep and looks for overlaps in one subdetector, by the meshes "
+        "of its volumes and by random points. A candidate with an overlap, or with a volume ID its "
+        "readout cannot encode, is invalid."
+    )
     labels = {"Detector": ["Whole detector"], "Measures": ["Geometry"]}
     required = True  # a candidate with overlaps is invalid, not measured
     settings = {
@@ -42,7 +47,14 @@ class GeometryCheck(Evaluator):
         "tolerance": Setting(0.01, about="Overlaps up to this are ignored, in mm"),
         "sampling": Setting(200000, about="Random points per volume to look for overlaps with"),
     }
-    metrics = {("geometry", "overlaps"): "1", ("geometry", "volume_ids_out_of_range"): "1"}
+    metrics = {
+        ("geometry", "overlaps"): Metric(
+            "1", about="Overlaps larger than the tolerance, those of both searches added up"
+        ),
+        ("geometry", "volume_ids_out_of_range"): Metric(
+            "1", about="Fields of the volume ID with a value the readout cannot encode"
+        ),
+    }
 
     @classmethod
     def metrics_for(cls, settings):
