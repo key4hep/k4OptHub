@@ -97,13 +97,13 @@ def test_a_file_read_in_parts_holds_the_same(tmp_path: Path, monkeypatch) -> Non
     assert {k: v.tolist() for k, v in parts.items()} == {k: v.tolist() for k, v in whole.items()}
 
 
-def test_the_evaluators_read_the_files_of_the_samples(tmp_path: Path) -> None:
-    """Both evaluators as k4opt runs them, on files with a collection of another name."""
+def test_the_resolution_is_measured_from_the_files_of_the_samples(tmp_path: Path) -> None:
+    """The evaluator as k4opt runs it, on files with a collection of another name."""
     directory = Path(calo_layers.__file__).parent
     rng = np.random.default_rng(1)
-    inputs, layers = [], load_evaluator(f"{directory}/layer_energies.py:LayerEnergies")
+    inputs = []
     resolution = load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution")
-    seen = {}
+    deposited = {}
     for energy in (5.0, 20.0, 80.0):
         events = [
             [(layer, kind, energy * share * rng.normal(1, 0.05))
@@ -116,17 +116,7 @@ def test_the_evaluators_read_the_files_of_the_samples(tmp_path: Path) -> None:
         inputs.append(
             RoleInput(name, stage="simulation", events=60, artifacts={"simulation": artifact})
         )
-        (work := tmp_path / name).mkdir()
-        found = layers().evaluate(
-            EvaluationRequest(
-                settings=with_defaults(layers, {}),
-                collections=collection_names(layers, {"hits": "Cells"}),
-                inputs={"simulation": file},
-                events=60,
-                workdir=work,
-            )
-        )
-        seen[name] = np.load(found.artifacts["layers"])["active"].sum()
+        deposited[name] = sum(e for hits in events for _, kind, e in hits if kind == 0)
     given = {
         "settings": with_defaults(resolution, {"bootstrap": 20, "min_events": 20}),
         "collections": collection_names(resolution, {"hits": "Cells"}),
@@ -134,7 +124,7 @@ def test_the_evaluators_read_the_files_of_the_samples(tmp_path: Path) -> None:
     }
     request = EvaluationRequest(**given, roles={"energies": tuple(inputs)})
     points = resolution()._points(request)
-    assert {p["sample"]: p["active"].sum() for p in points} == pytest.approx(seen)
+    assert {p["sample"]: p["active"].sum() for p in points} == pytest.approx(deposited)
     result = resolution().evaluate(request)
     values = {m.metric: m.value for m in result.measurements}
     assert result.status == "valid"

@@ -1,5 +1,5 @@
 """The evaluators on a real detector, through k4opt: ALLEGRO o1_v03 is built and checked by
-DD4hep, five photons are simulated by ddsim, and their hits read from the EDM4hep file. Needs the
+DD4hep, 300 photons are simulated by ddsim, and their hits read from the EDM4hep file. Needs the
 Key4hep stack (a few minutes, most of it Geant4's start)."""
 
 from __future__ import annotations
@@ -9,7 +9,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 pytestmark = [
@@ -35,11 +34,9 @@ def test_allegro_photons_are_measured(tmp_path: Path) -> None:
     metrics = {m["metric"]: m["value"] for m in geometry["measurements"]}
     assert metrics == {"overlaps": 0, "volume_ids_out_of_range": 0, "ECalBarrelNumPlanes": 1536}
 
-    layers = np.load(next(run.rglob("layers.npz")))
-    events, reached = layers["active"].shape
-    assert events == 5
-    assert 1 < reached <= 11
-    assert np.all(layers["energy"] == pytest.approx(10.0))
-    # as ALLEGRO is (absorbers not read out): energy in the LAr only, about 16% of the photon's
-    assert not layers["passive"].any()
-    assert 0.10 < layers["active"].sum(axis=1).mean() / 10.0 < 0.20
+    resolution = summary["evaluations"]["calo.energy_resolution"]
+    metrics = {m["metric"]: m["value"] for m in resolution["measurements"]}
+    # the liquid argon holds about 16% of the energy, and nearly all of the photon's is recorded
+    assert 0.14 < metrics["sampling_fraction"] < 0.18
+    for energy in ("1gev", "2gev", "5gev"):
+        assert 0.92 < metrics[f"response_{energy}"] < 1.04
