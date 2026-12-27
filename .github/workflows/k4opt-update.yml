@@ -67,10 +67,11 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Open the pull request, or update the one still open
+        # without CI of its own, which would wait for an approval and fail once this is merged
         run: |
           sed -i "s|k4Opt@[0-9a-f]\{40\}|k4Opt@${NEW}|" requirements.txt
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Update k4opt to ${NEW}" requirements.txt
+            commit -m "Update k4opt to ${NEW}" -m "[skip ci]" requirements.txt
           git push --force origin HEAD:refs/heads/k4opt-update
           open="$(gh pr list --base main --head k4opt-update --json number --jq length)"
           if [ "${open}" = 0 ]; then
