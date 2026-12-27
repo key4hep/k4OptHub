@@ -1,20 +1,24 @@
 name: k4opt update
 
-# Every night and by hand: open a pull request that pins k4Opt's newest main if every test passes on
-# it, or update the one still open; if a test fails, this run fails and proposes nothing.
+# Every night and by hand: pin k4Opt's newest main if every test passes on it, with a pull request
+# that merges itself, and publish hub.json with it. If a test fails, this run fails and changes nothing.
 on:
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency: k4opt-update
 
 jobs:
-  update:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      new: ${{ steps.pin.outputs.new }}
+      changed: ${{ steps.pin.outputs.changed }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -46,17 +50,46 @@ jobs:
             --workdir /workspace -e CI=true -e K4OPTHUB_GUIDES=/workspace/k4Opt/docs/hub \
             ghcr.io/key4hep/key4hep-images/alma9 bash -c 'source setup.sh && test -d "${K4GEO:-}" && python -m pytest tests && k4opt hub export --output generated/hub.json'
 
-      - name: Propose the pin
-        if: steps.pin.outputs.changed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NEW: ${{ steps.pin.outputs.new }}
+  # a job of its own, from a new checkout: the tested code never comes near a token that can write
+  merge:
+    needs: test
+    if: needs.test.outputs.changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write  # to start the workflows below
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEW: ${{ needs.test.outputs.new }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Open the pull request, or update the one still open
         run: |
+          sed -i "s|k4Opt@[0-9a-f]\{40\}|k4Opt@${NEW}|" requirements.txt
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Update k4opt to ${NEW}" requirements.txt
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/k4opt-update
+          git push --force origin HEAD:refs/heads/k4opt-update
           open="$(gh pr list --base main --head k4opt-update --json number --jq length)"
           if [ "${open}" = 0 ]; then
             gh pr create --base main --head k4opt-update --title "Update k4opt to k4Opt's newest main" \
-              --body "Every test of k4OptHub passed with this k4opt, in the workflow \`k4opt update\`. Until this is merged, every newer version that passes replaces it here."
+              --body "Every test of k4OptHub passed with this k4opt, in the workflow \`k4opt update\`, which merges this."
           fi
+
+      - name: Merge it
+        run: |
+          tries=0
+          # GitHub needs a moment to see that a new pull request can be merged
+          until gh pr merge k4opt-update --squash --match-head-commit "$(git rev-parse HEAD)"; do
+            tries=$((tries + 1))
+            if [ "${tries}" = 6 ]; then exit 1; fi
+            sleep 10
+          done
+
+      - name: Publish hub.json, and test main
+        # what a workflow merges starts no other workflow by itself
+        run: |
+          gh workflow run publish.yml --ref main
+          gh workflow run ci.yml --ref main
