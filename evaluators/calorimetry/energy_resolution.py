@@ -62,6 +62,7 @@ from k4opt.evaluation import (
     EvaluationResult,
     Evaluator,
     Measurement,
+    Metric,
     Role,
     Setting,
 )
@@ -152,6 +153,11 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
 class EnergyResolution(Evaluator):
     name, version = "calo.energy_resolution", "1"
     title = "Calorimeter energy resolution"
+    about = (
+        "Half of the events calibrate the calorimeter layer by layer with its sampling fractions, "
+        "the other half are measured. Electronic noise and clustering are left out, and energy "
+        "lost before the calorimeter is not corrected for."
+    )
     labels = {
         "Detector": ["ECAL"],
         "Technology": ["Noble liquid"],
@@ -184,12 +190,27 @@ class EnergyResolution(Evaluator):
         "min_events": Setting(50, about="Fewest events per sample, in each half"),
     }
     metrics = {
-        (STAGE, "stochastic_term"): "% sqrt(GeV)",
-        (STAGE, "constant_term"): "%",
-        (STAGE, "stochastic_constant_correlation"): "1",
-        (STAGE, "fit_chi2_per_ndf"): "1",
-        (STAGE, "sampling_fraction"): "1",
-        (STAGE, "linearity"): "1",
+        (STAGE, "stochastic_term"): Metric(
+            "% sqrt(GeV)",
+            about="The part that falls with energy: a in sigma/E = sqrt(a^2/E + c^2)",
+        ),
+        (STAGE, "constant_term"): Metric(
+            "%",
+            about="The part that stays at high energy: c in sigma/E = sqrt(a^2/E + c^2)",
+        ),
+        (STAGE, "stochastic_constant_correlation"): Metric(
+            "1", about="Correlation of the uncertainties of the stochastic and the constant term"
+        ),
+        (STAGE, "fit_chi2_per_ndf"): Metric(
+            "1", about="Chi-square of the fit per degree of freedom; near 1 for a good fit"
+        ),
+        (STAGE, "sampling_fraction"): Metric(
+            "1", about="Share of the energy deposited in the calorimeter that is in active material"
+        ),
+        (STAGE, "linearity"): Metric(
+            "1",
+            about="Largest relative deviation of the response at one energy from the mean response",
+        ),
     }
     artifacts = {
         "summary": "every energy point (with its E_rec/E distribution), the sampling fractions, "
@@ -204,7 +225,10 @@ class EnergyResolution(Evaluator):
         if wrong:
             raise EvaluationContractError(wrong)
         return {
-            (STAGE, f"resolution_at_{energy_label(e)}"): "%" for e in settings["reference_energies"]
+            (STAGE, f"resolution_at_{energy_label(e)}"): Metric(
+                "%", about=f"Energy resolution sigma/E at {e:g} GeV, from the fit"
+            )
+            for e in settings["reference_energies"]
         }
 
     @classmethod
