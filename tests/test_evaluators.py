@@ -8,10 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 from k4opt.evaluation import (
+    Description,
     declared_collections,
-    declared_labels,
     declared_roles,
     declared_settings,
+    description_of,
+    metric_units,
 )
 from k4opt.hub.checkout import open_hub
 from k4opt.hub.evaluators import load_evaluators
@@ -27,30 +29,41 @@ def evaluator(request) -> type:
     return request.param
 
 
-def test_it_has_a_title_and_labels(evaluator: type) -> None:
-    assert evaluator.title, 'title = "..."'
-    labels = declared_labels(evaluator)
-    assert labels.get("Detector"), 'labels = {"Detector": [...]}, from labels.yaml'
-    for group, names in labels.items():
+@pytest.fixture
+def words(evaluator: type) -> Description:
+    """The Markdown file beside the evaluator, whose names are those the class declares."""
+    found = description_of(evaluator)
+    assert found is not None, "add a Markdown file with the name of the evaluator's file"
+    assert found.mistakes(evaluator) == []
+    return found
+
+
+def test_it_has_a_title_and_labels(words: Description) -> None:
+    assert words.title, "title: ..."
+    assert words.labels.get("Detector"), "labels: {Detector: [...]}, from labels.yaml"
+    for group, names in words.labels.items():
         assert group in LABELS, f"labels.yaml has no group {group}"
         assert set(names) <= set(LABELS[group]), f"{group} in labels.yaml: {LABELS[group]}"
 
 
-def test_it_says_what_to_fill_in(evaluator: type) -> None:
-    plain = [key for key, each in declared_settings(evaluator).items() if not told(each)]
-    assert not plain, "Setting(..., about=...)"
-    given = {**declared_collections(evaluator), **(declared_roles(evaluator) or {})}
-    assert not [key for key, each in given.items() if not told(each)], "about=..."
+def test_it_says_how_it_measures_and_where_it_applies(words: Description) -> None:
+    assert words.summary, "a first paragraph: what is measured, and how"
+    assert words.applicability, "a section ## Applicability: for which detectors"
 
 
-def test_it_says_how_it_measures_and_what(evaluator: type) -> None:
-    assert told(evaluator), 'about = "..."'
-    plain = [key for key, each in (evaluator.metrics or {}).items() if not told(each)]
-    assert not plain, "Metric(unit, about=...)"
-
-
-def told(declared: object) -> bool:
-    return bool(getattr(declared, "about", None))
+def test_it_has_a_line_for_each_name(evaluator: type, words: Description) -> None:
+    declared = {
+        "inputs": declared_roles(evaluator) or {},  # those a problem names
+        "collections": declared_collections(evaluator),
+        "settings": declared_settings(evaluator),
+        "metrics": metric_units(evaluator) or {},
+    }
+    silent = {
+        section: missing
+        for section, names in declared.items()
+        if (missing := [name for name in names if not words.of(section, name)])
+    }
+    assert not silent, f"{words.path.name} has no line for them"
 
 
 def test_it_needs_no_other_evaluator(evaluator: type) -> None:

@@ -1,13 +1,11 @@
 """The Hub of k4Opt Studio shows what the READMEs say: every study README has what the catalog
 holds (topics, title, status, question), and every k4opt command and YAML block in the READMEs
-works with the k4opt this repository pins. Every problem has a title for it (titles.yaml), and every
-evaluator says where it applies.
+works with the k4opt this repository pins. Every problem has a title for it (titles.yaml).
 With K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the
 guides are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
 
 from __future__ import annotations
 
-import ast
 import os
 import re
 import shlex
@@ -26,8 +24,6 @@ READMES = [
     *STUDY_READMES,
     *(sorted(Path(GUIDES).rglob("*.md")) if GUIDES else []),
 ]
-# where a docstring says which detectors an evaluator applies to: a section, or a paragraph
-APPLIES = re.compile(r"^Applicability\n-+$|^\*\*For which |^Works for ", re.M)
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.M | re.S)
 
 
@@ -42,23 +38,6 @@ def tracked(directory: str, pattern: str) -> list[Path]:
     command = ["git", "-c", "safe.directory=*", "ls-files", "-z", "--", pathspec]
     listed = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout
     return [ROOT / path for path in listed.split("\0") if path]
-
-
-def evaluators() -> list[tuple[str, str]]:
-    """The name each evaluator declares and its module's docstring, read without importing it."""
-    found = []
-    for path in tracked("evaluators", "*.py"):
-        module = ast.parse(path.read_text())
-        for node in (n for n in module.body if isinstance(n, ast.ClassDef)):
-            for statement in (s for s in node.body if isinstance(s, ast.Assign)):
-                # name = "...", or name, version = "...", "..."
-                target, value = statement.targets[0], statement.value
-                names = target.elts if isinstance(target, ast.Tuple) else [target]
-                values = value.elts if isinstance(value, ast.Tuple) else [value]
-                for each, given in zip(names, values, strict=False):
-                    if isinstance(each, ast.Name) and each.id == "name":
-                        found.append((ast.literal_eval(given), ast.get_docstring(module) or ""))
-    return found
 
 
 @pytest.mark.parametrize("readme", STUDY_READMES, ids=name)
@@ -81,11 +60,6 @@ def test_every_problem_has_a_title() -> None:
     assert not missing, f"add a title to titles.yaml for: {', '.join(missing)}"
     assert not unused, f"titles.yaml names what is not there: {', '.join(unused)}"
     assert all(isinstance(title, str) and title.strip() for title in titles.values())
-
-
-def test_every_evaluator_says_where_it_applies() -> None:
-    silent = [name for name, doc in evaluators() if not APPLIES.search(doc)]
-    assert not silent, f"no section Applicability in the docstring of: {', '.join(silent)}"
 
 
 def blocks(language: str) -> list[tuple[str, str]]:

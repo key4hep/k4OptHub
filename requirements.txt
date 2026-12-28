@@ -4,7 +4,7 @@
 #
 # k4opt, by commit: k4Opt's newest main that passes every test (.github/workflows/k4opt-update.yml).
 # The tests do not check that results stay the same: every run records the k4opt it ran with.
-k4opt @ git+https://github.com/key4hep/k4Opt@c893cb5dc65fa03f0eb9e7abfc6723bf40a396f5
+k4opt @ git+https://github.com/key4hep/k4Opt@6decdfcaf09f4e75a21f838182a4e4aa31383b2c
 # The default strategy of k4opt optimize (numpy, PyYAML, packaging, tqdm, colorlog: from the stack)
 optuna==5.1.0
 # Development tools, with all of pre-commit's dependencies (no resolver)

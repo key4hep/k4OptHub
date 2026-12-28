@@ -1,54 +1,5 @@
-"""``calo.energy_resolution``: the energy resolution of a sampling calorimeter for single particles,
-calibrated layer by layer from the same candidate's events, and its energy dependence.
-
-**For which calorimeters.** Layered sampling calorimeters whose readout records the passive
-material too, in the same hit collection as the active material, with the layer and whether a hit
-is active in the cell ID: its calibration is the sampling fraction of each layer, which needs the
-passive deposits. In Key4hep today, these are the noble-liquid calorimeters of ALLEGRO once their
-absorbers are made sensitive; not CLD's silicon-tungsten ECAL, IDEA's dual-readout calorimeter or
-crystals. All cells of the collection are summed (no clustering, no noise), so it measures single
-particles well inside one calorimeter, not near a boundary to another one.
-
-It reads the simulated hits of one particle at several energies, one sample per energy (input
-``energies``), and needs no other evaluator. How the cell IDs are encoded is read from the
-simulation's file, and the layers go up to the outermost one hit in any sample:
-
-1. **Calibration**, on the even-numbered events of the samples whose energy is in
-   ``calibration_energies`` (all, by default): the sampling fraction of each layer
-   (``sampling_calibration.py``). The outermost layers that hold less than 0.1% of the energy are
-   calibrated together with the layer before them.
-2. **Reconstruction**, of the odd-numbered events of every sample: E_rec = sum_l E_active,l / SF_l.
-   Calibration and measurement never share an event; the true energy is used only to label each
-   sample.
-3. **Resolution** at each energy: the width sigma of the Gaussian core of E_rec / E_true and its
-   mean, the response (``resolution_fit.core``), with the plain mean and RMS beside them.
-4. **Fit** of sigma/<E_rec> = sqrt(a^2/E + c^2) (``resolution_fit.fit``).
-5. **Uncertainties**: the whole procedure (calibration included) repeated on ``bootstrap``
-   resamplings of the events; the spread of each result over them is its uncertainty, and the
-   correlation of a and c is theirs. The energies share one calibration, so their resolutions
-   are correlated: the fit takes the full covariance of the points from the bootstrap, and its
-   chi^2 is that of the correlated points.
-
-**Metrics a study can use** (objectives, constraints): ``stochastic_term``, ``constant_term``,
-their correlation, ``fit_chi2_per_ndf``, ``sampling_fraction`` (the active over all
-deposited energy of the calibration events), ``linearity`` (the largest deviation of the response
-at any energy from its mean) and sigma/E from the fit at each of the
-``reference_energies`` (``resolution_at_10gev``, ``resolution_at_45p6gev``, ... by default). The
-resolution and response measured at each sample's energy (``measured_resolution_<E>gev``,
-``response_<E>gev``) depend on the samples of the problem: they are recorded as diagnostics.
-
-What it measures is the resolution of the deposited energy, calibrated with sampling fractions:
-without electronic noise, clustering or a correction for the energy lost before the calorimeter.
-The calibration is valid for the candidate it was made on only.
-
-Fewer than three energies, or samples of too few events, reject the candidate before anything is
-simulated. A sample whose events do not all have the same true energy, or a calibration that cannot
-be made (no energy recorded in the passive material) makes the evaluation invalid with a message. A
-file without the collections or the encoding of its cell IDs, with another number of
-events than simulated, or with an event that does not hold exactly one generated particle fails
-it. A fitted term at its bound of 0 is a valid result: the data do not resolve it, and its
-one-sided 95% upper limit is reported with it.
-"""
+"""The energy resolution of a sampling calorimeter for single particles, calibrated layer by layer
+with events of the same candidate. ``energy_resolution.md`` says for which calorimeters and how."""
 
 from __future__ import annotations
 
@@ -57,10 +8,8 @@ import json
 import numpy as np
 from k4opt.evaluation import (
     Collection,
-    EvaluationContractError,
     Evaluator,
     Events,
-    Metric,
     Result,
     Setting,
     Value,
@@ -77,7 +26,7 @@ def energy_label(energy: float) -> str:
 
 
 def calibrate(calibration, names=None):
-    """Step 1 of the module: the sampling fraction of each layer, from the ``calibration`` events
+    """Step 1 of the method: the sampling fraction of each layer, from the ``calibration`` events
     of all samples together, called by ``names`` in messages. Raises ``ValueError`` if it
     cannot be made."""
     return sampling_calibration.sampling_fractions(
@@ -94,7 +43,7 @@ def active_share(calibration) -> float:
 
 
 def measure(fractions, measurement, energies, window):
-    """Steps 2 and 3 of the module: E_rec / E_true of each sample's ``measurement`` events,
+    """Steps 2 and 3 of the method: E_rec / E_true of each sample's ``measurement`` events,
     calibrated with ``fractions``, and the Gaussian core of its distribution."""
     ratios = [
         sampling_calibration.reconstruct(m["active"], fractions) / energy
@@ -129,70 +78,29 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
 
 
 class EnergyResolution(Evaluator):
-    name, version = "calo.energy_resolution", "1"
-    title = "Calorimeter energy resolution"
-    about = (
-        "Half of the events calibrate the calorimeter layer by layer with its sampling fractions, "
-        "the other half are measured. Electronic noise and clustering are left out, and energy "
-        "lost before the calorimeter is not corrected for."
-    )
-    labels = {
-        "Detector": ["ECAL"],
-        "Technology": ["Noble liquid"],
-        "Events": ["Single particles"],
-        "Measures": ["Energy resolution"],
-    }
     energies = Events(
         "simulation",
         many=True,
-        about="One particle at three or more energies",
-        hits=Collection("SimCalorimeterHit", about="The simulated hits of the calorimeter"),
-        particles=Collection("MCParticle", default="MCParticles", about="The generated particles"),
+        hits="SimCalorimeterHit",
+        particles=Collection("MCParticle", default="MCParticles"),
     )
-    layer_field: str = Setting("layer", about="Field of the cell ID that counts the layers")
-    active_field: str = Setting("type", about="Field of the cell ID that tells active from passive")
-    active_value: int = Setting(0, about="What that field is in the active material")
-    calibration_energies: tuple[float, ...] = Setting(
-        (), unit="GeV", above=0, about="Energies to calibrate with; none: all"
-    )
-    reference_energies: tuple[float, ...] = Setting(
-        (10.0, 45.6, 100.0),
-        unit="GeV",
-        above=0,
-        about="Energies to report the fitted resolution at",
-    )
-    window: float = Setting(
-        2.0, above=0.5, about="Half width of the Gaussian core, in standard deviations"
-    )
-    bootstrap: int = Setting(200, min=20, about="Number of resamplings for the uncertainties")
-    min_events: int = Setting(50, min=10, about="Fewest events per sample, in each half")
+    layer_field: str = "layer"
+    active_field: str = "type"
+    active_value: int = 0
+    calibration_energies: tuple[float, ...] = Setting((), unit="GeV", above=0)  # none: all
+    reference_energies: tuple[float, ...] = Setting((10.0, 45.6, 100.0), unit="GeV", above=0)
+    window: float = Setting(2.0, above=0.5)
+    bootstrap: int = Setting(200, min=20)
+    min_events: int = Setting(50, min=10)
     metrics = {
-        "stochastic_term": Metric(
-            "% sqrt(GeV)",
-            about="The part that falls with energy: a in sigma/E = sqrt(a^2/E + c^2)",
-        ),
-        "constant_term": Metric(
-            "%",
-            about="The part that stays at high energy: c in sigma/E = sqrt(a^2/E + c^2)",
-        ),
-        "stochastic_constant_correlation": Metric(
-            "1", about="Correlation of the uncertainties of the stochastic and the constant term"
-        ),
-        "fit_chi2_per_ndf": Metric(
-            "1", about="Chi-square of the fit per degree of freedom; near 1 for a good fit"
-        ),
-        "sampling_fraction": Metric(
-            "1", about="Share of the energy deposited in the calorimeter that is in active material"
-        ),
-        "linearity": Metric(
-            "1",
-            about="Largest relative deviation of the response at one energy from the mean response",
-        ),
+        "stochastic_term": "% sqrt(GeV)",
+        "constant_term": "%",
+        "stochastic_constant_correlation": "1",
+        "fit_chi2_per_ndf": "1",
+        "sampling_fraction": "1",
+        "linearity": "1",
     }
-    artifacts = {
-        "summary": "every energy point (with its E_rec/E distribution), the sampling fractions, "
-        "the fit and the bootstrap; JSON",
-    }
+    artifacts = ("summary",)
 
     def extra_metrics(self):
         """sigma/E from the fit at each reference energy: resolution_at_10gev, ..."""
@@ -203,13 +111,10 @@ class EnergyResolution(Evaluator):
             if names.count(name) > 1
         ]
         if alike:
-            raise EvaluationContractError(
+            self.reject(
                 f"reference_energies {', '.join(alike)} name the same metric: give each energy once"
             )
-        return {
-            name: Metric("%", about=f"Energy resolution sigma/E at {e:g} GeV, from the fit")
-            for name, e in zip(names, self.reference_energies, strict=True)
-        }
+        return dict.fromkeys(names, "%")
 
     def check(self):
         if len(self.energies) < 3:
