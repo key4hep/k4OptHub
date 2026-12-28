@@ -41,9 +41,10 @@ What it measures is the resolution of the deposited energy, calibrated with samp
 without electronic noise, clustering or a correction for the energy lost before the calorimeter.
 The calibration is valid for the candidate it was made on only.
 
-A sample whose events do not all have the same true energy, too few events, or a calibration that
-cannot be made (no energy recorded in the passive material) makes the evaluation invalid with a
-message. A file without the collections or the encoding of its cell IDs, with another number of
+Fewer than three energies, or samples of too few events, reject the candidate before anything is
+simulated. A sample whose events do not all have the same true energy, or a calibration that cannot
+be made (no energy recorded in the passive material) makes the evaluation invalid with a message. A
+file without the collections or the encoding of its cell IDs, with another number of
 events than simulated, or with an event that does not hold exactly one generated particle fails
 it. A fitted term at its bound of 0 is a valid result: the data do not resolve it, and its
 one-sided 95% upper limit is reported with it.
@@ -56,6 +57,7 @@ import json
 import numpy as np
 from k4opt.evaluation import (
     Collection,
+    EvaluationContractError,
     Evaluator,
     Events,
     Metric,
@@ -195,8 +197,15 @@ class EnergyResolution(Evaluator):
     def extra_metrics(self):
         """sigma/E from the fit at each reference energy: resolution_at_10gev, ..."""
         names = [f"resolution_at_{energy_label(e)}" for e in self.reference_energies]
-        if len(set(names)) < len(names):
-            self.reject(f"reference_energies name one metric twice: {', '.join(names)}")
+        alike = [
+            f"{e} ({name})"
+            for name, e in zip(names, self.reference_energies, strict=True)
+            if names.count(name) > 1
+        ]
+        if alike:
+            raise EvaluationContractError(
+                f"reference_energies {', '.join(alike)} name the same metric: give each energy once"
+            )
         return {
             name: Metric("%", about=f"Energy resolution sigma/E at {e:g} GeV, from the fit")
             for name, e in zip(names, self.reference_energies, strict=True)

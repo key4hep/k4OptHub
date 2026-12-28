@@ -10,7 +10,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from k4opt.evaluation import CandidateRejected, EvaluationResult, load_evaluator, measure
+from k4opt.evaluation import (
+    CandidateRejected,
+    EvaluationContractError,
+    EvaluationResult,
+    Event,
+    load_evaluator,
+    measure,
+)
 
 import calo_layers
 import toys
@@ -198,6 +205,9 @@ def test_what_cannot_be_measured_is_refused_before_anything_is_simulated(tmp_pat
         resolution(tmp_path, dict(list(samples.items())[:2]))
     twice = {"reference_energies": {"value": [45.6, 45.600001], "unit": "GeV"}}
     with pytest.raises(
-        CandidateRejected, match="name one metric twice: resolution_at_45p6gev, res"
+        EvaluationContractError, match=r"45\.6 \(resolution_at_45p6gev\), 45\.600001"
     ):
         resolution(tmp_path, samples, twice)
+    few = {name: [Event(hits=[], particles=[])] * 60 for name in samples}
+    with pytest.raises(CandidateRejected, match="gamma_1gev: 60 events, fewer than 100"):
+        measure(load_evaluator(f"{EVALUATOR}:EnergyResolution"), inputs={"energies": few})

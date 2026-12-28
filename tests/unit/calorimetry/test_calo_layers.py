@@ -101,13 +101,20 @@ def test_the_resolution_is_measured_from_the_files_of_the_samples(tmp_path: Path
         ]  # fmt: skip
         name = f"gamma_{energy:g}"
         files[name] = write(tmp_path / f"{name}.root", events, ENCODING, energy, "Cells")
-    result = measure(
-        load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution"),
-        inputs={"energies": files},
-        collections={"hits": "Cells"},
-        settings={"bootstrap": 20, "min_events": 20},
-        workdir=tmp_path,
-    )
+
+    def measured(hits: str):
+        return measure(
+            load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution"),
+            inputs={"energies": files},
+            collections={"hits": hits},
+            settings={"bootstrap": 20, "min_events": 20},
+            workdir=tmp_path,
+        )
+
+    lost = measured("Typo")
+    assert lost.status == "failed"
+    assert "sample gamma_5: " in lost.message
+    result = measured("Cells")
     assert result.status == "valid"
     assert result["sampling_fraction"].value == pytest.approx(0.2, rel=0.02)
     assert result["response_20gev"].value == pytest.approx(1.0, rel=0.03)
