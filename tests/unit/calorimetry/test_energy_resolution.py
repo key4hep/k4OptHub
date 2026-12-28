@@ -208,6 +208,9 @@ def test_what_cannot_be_measured_is_refused_before_anything_is_simulated(tmp_pat
         EvaluationContractError, match=r"45\.6 \(resolution_at_45p6gev\), 45\.600001"
     ):
         resolution(tmp_path, samples, twice)
+    zero = {"reference_energies": {"value": [10, 0], "unit": "GeV"}}
+    with pytest.raises(EvaluationContractError, match="must be above 0 GeV, got 0"):
+        resolution(tmp_path, samples, zero)
     few = {name: [Event(hits=[], particles=[])] * 60 for name in samples}
     with pytest.raises(CandidateRejected, match="gamma_1gev: 60 events, fewer than 100"):
         measure(load_evaluator(f"{EVALUATOR}:EnergyResolution"), inputs={"energies": few})

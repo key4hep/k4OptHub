@@ -18,7 +18,11 @@ encode, is invalid.
 
 ## Applicability
 
-Any DD4hep geometry. For ALLEGRO's ECAL barrel, the settings are:
+Any DD4hep geometry.
+
+## Settings
+
+For ALLEGRO's ECAL barrel:
 
 ```yaml
 overlaps_in: ECalBarrel

@@ -9,6 +9,7 @@ import pytest
 import yaml
 from k4opt.evaluation import (
     Description,
+    declared_artifacts,
     declared_collections,
     declared_roles,
     declared_settings,
@@ -57,6 +58,7 @@ def test_it_has_a_line_for_each_name(evaluator: type, words: Description) -> Non
         "collections": declared_collections(evaluator),
         "settings": declared_settings(evaluator),
         "metrics": metric_units(evaluator) or {},
+        "artifacts": declared_artifacts(evaluator) or (),
     }
     silent = {
         section: missing
