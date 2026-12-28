@@ -11,6 +11,7 @@ from k4opt.evaluation import (
     declared_collections,
     declared_labels,
     declared_roles,
+    declared_settings,
 )
 from k4opt.hub.checkout import open_hub
 from k4opt.hub.evaluators import load_evaluators
@@ -36,9 +37,8 @@ def test_it_has_a_title_and_labels(evaluator: type) -> None:
 
 
 def test_it_says_what_to_fill_in(evaluator: type) -> None:
-    settings = evaluator.settings or {}
-    plain = [key for key, each in settings.items() if not told(each)]
-    assert not plain, "Setting(..., about=...) or Quantity(..., about=...)"
+    plain = [key for key, each in declared_settings(evaluator).items() if not told(each)]
+    assert not plain, "Setting(..., about=...)"
     given = {**declared_collections(evaluator), **(declared_roles(evaluator) or {})}
     assert not [key for key, each in given.items() if not told(each)], "about=..."
 
@@ -55,4 +55,4 @@ def told(declared: object) -> bool:
 
 def test_it_needs_no_other_evaluator(evaluator: type) -> None:
     others = [key for key, role in (declared_roles(evaluator) or {}).items() if role.stage is None]
-    assert not others, 'read the samples: Role(many=True, stage="simulation")'
+    assert not others, 'read the samples: Events("simulation", many=True)'

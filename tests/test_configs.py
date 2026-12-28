@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from k4opt import K4OptError
-from k4opt.evaluation import Declaration, load_evaluator, with_defaults
+from k4opt.evaluation import Declaration, given_settings, load_evaluator
 from k4opt.optimization import load_study
 from k4opt.problem import Criteria, Objective, read_problem
 from k4opt.problem.contract import check_bindings
@@ -49,8 +49,8 @@ def test_every_declared_metric_can_be_an_objective() -> None:
     declared = declarations(spec)
     names = set()
     for binding, declaration in declared.items():
-        for stage, metric in declaration.metrics or {}:
-            objective = Objective(binding, stage, metric, "minimize")
+        for metric in declaration.metrics or {}:
+            objective = Objective(binding, metric, "minimize")
             check_bindings(spec, declared, K4OptError, [Criteria((objective,))])
             names.add(metric)
     assert {"resolution_at_45p6gev", "ECalBarrelNumPlanes"} <= names
@@ -58,12 +58,9 @@ def test_every_declared_metric_can_be_an_objective() -> None:
 
 def declarations(spec) -> dict:
     """What each binding declares, as a session finds it: its class's metrics, with those its
-    settings add (metrics_for)."""
+    settings add (extra_metrics)."""
     found = {}
     for entry in spec.evaluators:
         cls = load_evaluator(str(ROOT / entry.implementation))
-        settings = [
-            with_defaults(cls, e.settings) for e in spec.evaluators if e.binding == entry.binding
-        ]
-        found[entry.binding] = Declaration.of(cls, settings)
+        found[entry.binding] = Declaration.of(cls, given_settings(cls, entry.settings))
     return found
