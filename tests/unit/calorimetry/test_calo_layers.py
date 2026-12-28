@@ -2,20 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
-from k4opt.evaluation import (
-    Artifact,
-    EvaluationFailed,
-    EvaluationRequest,
-    RoleInput,
-    collection_names,
-    load_evaluator,
-    with_defaults,
-)
+from k4opt.evaluation import load_evaluator, measure
 
 import calo_layers
 
@@ -101,38 +92,38 @@ def test_the_resolution_is_measured_from_the_files_of_the_samples(tmp_path: Path
     """The evaluator as k4opt runs it, on files with a collection of another name."""
     directory = Path(calo_layers.__file__).parent
     rng = np.random.default_rng(1)
-    inputs = []
-    resolution = load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution")
-    deposited = {}
+    files = {}
     for energy in (5.0, 20.0, 80.0):
         events = [
             [(layer, kind, energy * share * rng.normal(1, 0.05))
              for layer in range(2) for kind, share in ((0, 0.1), (1, 0.4))]
             for _ in range(60)
         ]  # fmt: skip
-        file = write(tmp_path / f"{energy}.root", events, ENCODING, energy, "Cells")
         name = f"gamma_{energy:g}"
-        artifact = Artifact(f"{name}/simulation#events", file, file.stat().st_size)
-        inputs.append(
-            RoleInput(name, stage="simulation", events=60, artifacts={"simulation": artifact})
+        files[name] = write(tmp_path / f"{name}.root", events, ENCODING, energy, "Cells")
+
+    def measured(hits: str):
+        return measure(
+            load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution"),
+            inputs={"energies": files},
+            collections={"hits": hits},
+            settings={"bootstrap": 20, "min_events": 20},
+            workdir=tmp_path,
         )
-        deposited[name] = sum(e for hits in events for _, kind, e in hits if kind == 0)
-    given = {
-        "settings": with_defaults(resolution, {"bootstrap": 20, "min_events": 20}),
-        "collections": collection_names(resolution, {"hits": "Cells"}),
-        "workdir": tmp_path,
-    }
-    request = EvaluationRequest(**given, roles={"energies": tuple(inputs)})
-    points = resolution()._points(request)
-    assert {p["sample"]: p["active"].sum() for p in points} == pytest.approx(deposited)
-    result = resolution().evaluate(request)
-    values = {m.metric: m.value for m in result.measurements}
+
+    lost = measured("Typo")
+    assert lost.status == "failed"
+    assert "sample gamma_5: " in lost.message
+    result = measured("Cells")
     assert result.status == "valid"
-    assert values["sampling_fraction"] == pytest.approx(0.2, rel=0.02)
-    assert values["response_20gev"] == pytest.approx(1.0, rel=0.03)
-    wrong = replace(inputs[0], events=61)
-    with pytest.raises(EvaluationFailed, match="gamma_5: the simulation holds 60 events"):
-        resolution().evaluate(EvaluationRequest(**given, roles={"energies": (wrong, *inputs[1:])}))
+    assert result["sampling_fraction"].value == pytest.approx(0.2, rel=0.02)
+    assert result["response_20gev"].value == pytest.approx(1.0, rel=0.03)
+
+
+def test_a_file_with_another_number_of_events_is_refused(tmp_path: Path) -> None:
+    path = write(tmp_path / "events.root", [[], []], ENCODING)
+    with pytest.raises(ValueError, match="holds 2 events, the stage made 3"):
+        calo_layers.read(path, COLLECTIONS, SETTINGS, 3)
 
 
 def test_layers_that_a_sample_does_not_reach_are_empty() -> None:

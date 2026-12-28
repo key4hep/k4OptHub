@@ -24,6 +24,6 @@ optimization:
     ecal_plate_inclination: {values: [35, 40, 45, 50, 50.18, 60]}
   # both terms are reported for every angle; no single "best" angle is chosen from them
   objectives:
-    - {evaluator: calo.energy_resolution, stage: analysis, metric: stochastic_term, direction: minimize}
-    - {evaluator: calo.energy_resolution, stage: analysis, metric: constant_term, direction: minimize}
+    - {evaluator: calo.energy_resolution, metric: stochastic_term, direction: minimize}
+    - {evaluator: calo.energy_resolution, metric: constant_term, direction: minimize}
   strategy: {name: grid}
