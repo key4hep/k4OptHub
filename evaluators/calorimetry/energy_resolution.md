@@ -14,7 +14,7 @@ settings:
   layer_field: Field of the cell ID that counts the layers
   active_field: Field of the cell ID that tells active from passive
   active_value: What that field is in the active material
-  calibration_energies: Energies to calibrate with; none for all
+  calibration_energies: Sample energies to calibrate with; none for all
   reference_energies: Energies to report the fitted resolution at
   window: Half width of the Gaussian core, in standard deviations
   bootstrap: Number of resamplings for the uncertainties
@@ -24,7 +24,7 @@ metrics:
   constant_term: The part that stays at high energy, c in σ/E = √(a²/E + c²)
   stochastic_constant_correlation: Correlation of the uncertainties of the stochastic and the constant term
   fit_chi2_per_ndf: Chi-square of the fit per degree of freedom; near 1 for a good fit
-  sampling_fraction: Share of the energy deposited in the calorimeter that is in active material
+  sampling_fraction: Share of the energy deposited in the calorimeter that is in active material, in the calibration events
   linearity: Largest relative deviation of the response at one energy from the mean response
   resolution_at_*: Energy resolution σ/E at this energy, from the fit
 diagnostics:
@@ -35,8 +35,8 @@ artifacts:
   summary: Every energy point with its distribution, the sampling fractions, the fit and the bootstrap, as JSON
 ---
 Half of the events calibrate the calorimeter layer by layer with its sampling fractions, the other
-half are measured. Electronic noise and clustering are left out, and energy lost before the
-calorimeter is not corrected for.
+half are measured. Electronic noise and clustering are left out, and energy lost before,
+between or behind the layers is not corrected for.
 
 ## Applicability
 
@@ -73,8 +73,9 @@ any sample.
 
 - Fewer than three energies, or a sample of too few events, rejects the candidate before anything is
   simulated.
-- The evaluation is invalid if the events of a sample do not all have the same true energy, if no
-  energy is recorded in the passive material, or if more than 10% of the resamplings fail.
+- The evaluation is invalid if one of the `calibration_energies` is no sample's energy, if two samples
+  have the same energy or the events of one do not, if no energy is recorded in the passive material,
+  or if the Gaussian core, the fit or more than 10% of the resamplings fail.
 - It fails if a file lacks the collections or the encoding of its cell IDs, holds another number of
   events than simulated, or has an event without exactly one generated particle.
 
