@@ -62,8 +62,8 @@ parameters:
   ecal_plate_inclination: {title: ECAL absorber inclination, type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
 
 samples:
-  # the energies of photons at FCC-ee, up to the beam energy at the top-quark threshold; uniform in
-  # phi, so that every position relative to the plates is hit, and within 5 deg of theta = 90 deg
+  # from soft photons to energies near the FCC-ee beam energies; uniform in phi, so that every
+  # position relative to the plates is hit, and within 5 deg of theta = 90 deg
   photons:
     title: Photons
     generation:
