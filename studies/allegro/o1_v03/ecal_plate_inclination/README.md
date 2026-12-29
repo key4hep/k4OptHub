@@ -67,8 +67,7 @@ between layers (the nominal angle is chosen for that).
 
 ## What is measured
 
-Single photons from 1 to 150 GeV, uniform in φ and with θ between 85° and 95°
-([samples](../../../../samples/photons/barrel_energy_grid.yaml)).
+Single photons from 1 to 150 GeV, uniform in φ and with θ between 85° and 95°.
 
 For each inclination:
 
@@ -140,7 +139,8 @@ published scan took 64 hours together: allow 8 to 10 hours with 8 workers.
 
 The [published scan](https://k4opt-dashboard.app.cern.ch/?study=9b5f2893-8664-4e0e-b673-c6e2b5b94753)
 holds the numbers: the stochastic term a and the constant term c at each inclination, from 2000 photons
-at each of the eight energies. Half of them calibrate, the other half measure. To read them:
+at each of the eight energies. Half of them calibrate, the other half measure. A new run fires other
+photons than these results, so it agrees within the uncertainties, not digit by digit. To read them:
 
 - 50° and 50.18° are almost the same detector. Their results differ by about 1σ in a and 1.5σ in c, so
   read differences of this size between other inclinations with caution.

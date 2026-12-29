@@ -17,7 +17,7 @@ authors: [Joshua Falco Beirer]
 
 problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 seed: 2026
-events: {gamma_1gev: 2000, gamma_2gev: 2000, gamma_5gev: 2000, gamma_10gev: 2000, gamma_20gev: 2000, gamma_50gev: 2000, gamma_100gev: 2000, gamma_150gev: 2000}
+events: 2000  # of each energy
 
 optimization:
   parameters:

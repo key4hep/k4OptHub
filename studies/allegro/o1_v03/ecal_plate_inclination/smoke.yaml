@@ -13,4 +13,4 @@ topics: [calorimetry, energy resolution]
 
 problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 seed: 1
-events: {gamma_1gev: 100, gamma_2gev: 100, gamma_5gev: 100, gamma_10gev: 100, gamma_20gev: 100, gamma_50gev: 100, gamma_100gev: 100, gamma_150gev: 100}
+events: 100  # of each energy

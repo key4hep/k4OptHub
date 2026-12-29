@@ -61,7 +61,16 @@ geometry:
 parameters:
   ecal_plate_inclination: {title: ECAL absorber inclination, type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
 
-samples: !include samples/photons/barrel_energy_grid.yaml
+samples:
+  # from soft photons to energies near the FCC-ee beam energies; uniform in phi, so that every
+  # position relative to the plates is hit, and within 5 deg of theta = 90 deg
+  photons:
+    title: Photons
+    generation:
+      particle: gamma
+      energy: {values: [1, 2, 5, 10, 20, 50, 100, 150], unit: GeV}
+      direction: {distribution: uniform, theta: [85, 95], phi: [0, 360], unit: deg}
+    simulation: {physics.list: FTFP_BERT}
 
 evaluators:
   # builds each candidate's geometry, checks the ECAL barrel for overlaps, and reports the number of
@@ -76,4 +85,4 @@ evaluators:
     implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
     collections: {hits: ECalBarrelModuleThetaMerged}
     inputs:
-      energies: {samples: [gamma_1gev, gamma_2gev, gamma_5gev, gamma_10gev, gamma_20gev, gamma_50gev, gamma_100gev, gamma_150gev]}
+      energies: {samples: [photons]}
