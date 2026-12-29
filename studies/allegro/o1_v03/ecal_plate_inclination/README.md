@@ -67,8 +67,7 @@ between layers (the nominal angle is chosen for that).
 
 ## What is measured
 
-Single photons from 1 to 150 GeV, uniform in φ and with θ between 85° and 95°
-([samples](../../../../samples/photons/barrel_energy_grid.yaml)).
+Single photons from 1 to 150 GeV, uniform in φ and with θ between 85° and 95°.
 
 For each inclination:
 

@@ -5,4 +5,4 @@ topics: [test]
 
 problem: tests/integration/allegro_photons.yaml
 seed: 1
-events: {gamma_1gev: 100, gamma_2gev: 100, gamma_5gev: 100}
+events: 100
