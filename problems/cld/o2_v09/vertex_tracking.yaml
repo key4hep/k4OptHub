@@ -1,0 +1,62 @@
+# CLD vertex detector: tracks of single muons as a function of the radius of the innermost layer and
+# the resolution of the pixels (see studies/cld/o2_v09/vertex_radius_and_resolution/README.md).
+
+schema_version: k4opt.problem/v1alpha1
+name: cld-vertex-tracking
+
+geometry:
+  file: FCCee/CLD/compact/CLD_o2_v09/CLD_o2_v09.xml
+  description: >-
+    The innermost double layer of the vertex barrel moves; the beam pipe, the two outer double layers
+    and the disks stay as in CLD o2_v09. The double layer keeps its 16 ladders, their thickness and
+    length.
+  changes:
+    - title: Width of the innermost ladders
+      description: >-
+        Grows with the radius, so that the ladders cover the same share of the circumference. At
+        13 mm it is CLD's 5.5 mm.
+      set: {VertexBarrel_Layer1_width: 5.5*VertexBarrel_r1/13, VertexBarrel_Layer1_offset: 1.12903*VertexBarrel_r1/13}
+
+parameters:
+  vertex_radius: {title: Radius of the innermost vertex layer, type: continuous, unit: mm, default: 13, targets: {geometry: VertexBarrel_r1}}
+  # of a hit in both directions, in all vertex layers; a pixel of 10.4 um without charge sharing has 3 um
+  pixel_resolution:
+    title: Resolution of the vertex pixels in mm  # the digitizer takes a bare number
+    type: continuous
+    default: 0.003
+    targets:
+      reconstruction:
+        - {option: 'VXDBarrelDigitiser.Parameters[ResolutionU]', samples: [muons_central, muons_forward]}
+        - {option: 'VXDBarrelDigitiser.Parameters[ResolutionV]', samples: [muons_central, muons_forward]}
+        - {option: 'VXDEndcapDigitiser.Parameters[ResolutionU]', samples: [muons_central, muons_forward]}
+        - {option: 'VXDEndcapDigitiser.Parameters[ResolutionV]', samples: [muons_central, muons_forward]}
+
+stages:
+  simulation: {physics.list: FTFP_BERT}
+  reconstruction: {directory: $CLDCONFIG/share/CLDConfig, options: CLDReconstruction.py, geometry: compactFile, input: inputFiles, trackingOnly: true}
+
+samples:
+  muons_central:
+    title: Muons at 89°
+    generation: {particle: mu-, momentum: {values: [1, 2, 5, 10, 20, 50, 100], unit: GeV}, direction: {distribution: uniform, theta: [88.5, 89.5], phi: [0, 360], unit: deg}}
+  muons_forward:
+    title: Muons at 30°
+    generation: {particle: mu-, momentum: {values: [1, 2, 5, 10, 20, 50, 100], unit: GeV}, direction: {distribution: uniform, theta: [29.5, 30.5], phi: [0, 360], unit: deg}}
+
+evaluators:
+  geometry.check:
+    implementation: evaluators/geometry/dd4hep_check.py:GeometryCheck
+    required: true
+    settings: {overlaps_in: VertexBarrel, quantities: {VertexBarrel_r1: mm, VertexBarrel_Layer1_width: mm}}
+  tracks.central:
+    implementation: evaluators/tracking/track_resolution.py:TrackResolution
+    collections: {links: SiTracksMCTruthLink}
+    inputs: {muons: {samples: [muons_central]}}
+  tracks.forward:
+    implementation: evaluators/tracking/track_resolution.py:TrackResolution
+    collections: {links: SiTracksMCTruthLink}
+    inputs: {muons: {samples: [muons_forward]}}
+  tracks.efficiency:
+    implementation: evaluators/tracking/track_efficiency.py:TrackEfficiency
+    collections: {links: SiTracksMCTruthLink}
+    inputs: {muons: {samples: [muons_central, muons_forward]}}
