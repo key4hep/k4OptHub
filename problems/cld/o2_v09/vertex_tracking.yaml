@@ -13,8 +13,8 @@ geometry:
   changes:
     - title: Width of the innermost ladders
       description: >-
-        Grows with the radius, so that the ladders cover the same share of the circumference. At
-        13 mm it is CLD's 5.5 mm.
+        Grows with the radius, so that the ladders still cover the circumference. At 13 mm it is
+        CLD's 5.5 mm.
       set: {VertexBarrel_Layer1_width: 5.5*VertexBarrel_r1/13, VertexBarrel_Layer1_offset: 1.12903*VertexBarrel_r1/13}
 
 parameters:
