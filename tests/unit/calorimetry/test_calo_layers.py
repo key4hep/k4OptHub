@@ -6,9 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from k4opt.evaluation import load_evaluator, measure
+from k4opt import Sample
 
 import calo_layers
+from energy_resolution import EnergyResolution
 
 edm4hep = pytest.importorskip("edm4hep")
 podio = pytest.importorskip("podio")
@@ -89,35 +90,31 @@ def test_a_file_read_in_parts_holds_the_same(tmp_path: Path, monkeypatch) -> Non
 
 
 def test_the_resolution_is_measured_from_the_files_of_the_samples(tmp_path: Path) -> None:
-    """The evaluator as k4opt runs it, on files with a collection of another name."""
-    directory = Path(calo_layers.__file__).parent
+    """The measurement as k4opt runs it, on files with a collection of another name."""
     rng = np.random.default_rng(1)
     files = {}
     for energy in (5.0, 20.0, 80.0):
         events = [
             [(layer, kind, energy * share * rng.normal(1, 0.05))
              for layer in range(2) for kind, share in ((0, 0.1), (1, 0.4))]
-            for _ in range(60)
+            for _ in range(120)
         ]  # fmt: skip
         name = f"gamma_{energy:g}"
         files[name] = write(tmp_path / f"{name}.root", events, ENCODING, energy, "Cells")
 
     def measured(hits: str):
-        return measure(
-            load_evaluator(f"{directory}/energy_resolution.py:EnergyResolution"),
-            inputs={"energies": files},
-            collections={"hits": hits},
-            settings={"bootstrap": 20, "min_events": 20},
-            workdir=tmp_path,
-        )
+        samples = [
+            Sample([], name, files=path, energy=f"{name.split('_')[1]} GeV")
+            for name, path in files.items()
+        ]
+        return EnergyResolution(energies=samples, hits=hits, bootstrap=20)()
 
-    lost = measured("Typo")
-    assert lost.status == "failed"
-    assert "sample gamma_5: " in lost.message
+    with pytest.raises(ValueError, match="sample gamma_5: "):
+        measured("Typo")
     result = measured("Cells")
-    assert result.status == "valid"
-    assert result["sampling_fraction"].value == pytest.approx(0.2, rel=0.02)
-    assert result["response_20gev"].value == pytest.approx(1.0, rel=0.03)
+    assert result.sampling_fraction.value == pytest.approx(0.2, rel=0.02)
+    [response] = [v for s, v in result.response.items() if s.name == "gamma_20"]
+    assert response.value == pytest.approx(1.0, rel=0.03)
 
 
 def test_a_file_with_another_number_of_events_is_refused(tmp_path: Path) -> None:

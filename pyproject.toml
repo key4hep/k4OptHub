@@ -1,5 +1,5 @@
 # k4OptHub is no Python package: this file only configures the tools that check its code.
-# Evaluators are loaded by k4opt from their files (implementation: evaluators/...py:Class).
+# Measurements are loaded by k4opt from their files (use: measurements/...py:Class).
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -21,9 +21,9 @@ extend-exclude = ["py-venv"]
 select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "SIM", "PT", "PERF", "RUF"]
 
 [tool.ruff.lint.isort]
-# helpers imported beside the evaluators and the tests, as k4opt imports them
-known-local-folder = ["resolution_fit", "sampling_calibration", "calo_layers", "dd4hep_geometry", "toys"]
+# helpers imported beside the measurements and the tests, as k4opt imports them
+known-local-folder = ["resolution_fit", "sampling_calibration", "calo_layers", "dd4hep_geometry", "energy_resolution", "toys"]
 
 [tool.ruff.lint.per-file-ignores]
-# an evaluator declares what it reads and measures as class attributes, as k4opt expects
-"evaluators/**" = ["RUF012"]
+# a measurement declares what it reads and measures as class attributes, as k4opt expects
+"measurements/**" = ["RUF012"]
