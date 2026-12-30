@@ -1,5 +1,5 @@
-# The innermost vertex layer at four radii, with three pixel resolutions each. The beam pipe leaves no
-# room below 13 mm.
+# The innermost vertex layer at four radii, with three pixel resolutions each. The volume of
+# the vertex detector begins at 13 mm.
 #
 #   k4opt explain   studies/cld/o2_v09/vertex_radius_and_resolution/scan.yaml
 #   k4opt optimize  studies/cld/o2_v09/vertex_radius_and_resolution/scan.yaml --workers 16 --output runs/vertex

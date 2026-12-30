@@ -71,8 +71,11 @@ def samples(rng, momenta=MOMENTA, **kwargs):
     return {f"muons_{p}gev": muons(rng, p, **kwargs) for p in momenta}
 
 
-def test_both_terms_of_both_resolutions_are_found() -> None:
-    result = measure(TrackResolution, inputs={"muons": samples(np.random.default_rng(1))})
+@pytest.mark.parametrize("angle", [89, 30])
+def test_both_terms_of_both_resolutions_are_found(angle: float) -> None:
+    theta = math.radians(angle)
+    given = samples(np.random.default_rng(1), theta=theta)
+    result = measure(TrackResolution, inputs={"muons": given})
     assert result.status == "valid", result.message
     expected = {
         "impact_parameter_constant": 3.0,
@@ -86,7 +89,7 @@ def test_both_terms_of_both_resolutions_are_found() -> None:
         assert found.uncertainty < 0.1 * truth, name
     for name, momentum in (("lowest", 1), ("highest", 100)):
         found = result[f"impact_parameter_{name}_momentum"]
-        truth = math.hypot(3, 15 / momentum)
+        truth = math.hypot(3, 15 / momentum / math.sin(theta) ** 1.5)
         assert abs(found.value - truth) < 4 * found.uncertainty, name
 
 

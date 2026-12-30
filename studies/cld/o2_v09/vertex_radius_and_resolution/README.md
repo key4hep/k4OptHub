@@ -27,15 +27,21 @@ the radius:
 
 - The innermost layer is a double layer, and both of its sides move together.
 - It keeps its 16 ladders, their length and their thickness. The ladders become wider in proportion to
-  the radius, so they cover the same share of the circumference.
+  the radius. The inner side then always covers the full circumference; the outer side covers 96% of
+  it at 13 mm, as in CLD, and 99% at 20 mm.
+- The inner edge of the cable disk at the end of the barrel moves with the layer. Muons at 89° and 30° do
+  not cross it.
 - The beam pipe, the two outer double layers and the disks stay where they are in CLD o2_v09.
 
-There is no room for the layer below 13 mm: the beam pipe is in the way.
+The layer cannot go below 13 mm: the volume of the vertex detector begins there, just outside the beam pipe.
 
-The resolution is the same in both directions and in all vertex layers, disks included. It is a
-number that smears the hits; the size of the pixels, the thickness of the sensor and the noise do not
-change with it. In a real detector, a coarser pixel would often come with less power and less
-material, which this scan does not take into account.
+The resolution is the same in both directions and in all vertex layers, disks included. It smears the
+hits, and the track fit uses it as their uncertainty. The size of the pixels, the thickness of the
+sensor and the noise do not change with it. In a real detector, a coarser pixel would often come with
+less power and less material, which this scan does not take into account.
+
+The pattern recognition keeps the cuts of CLDConfig, which were chosen for 3 µm. Hits with a worse
+resolution are therefore also lost more often, see below.
 
 ## What is measured
 
@@ -59,6 +65,9 @@ in φ: 1000 of each. They are simulated with ddsim and reconstructed with the tr
   parameter follows it (1.7, 2.8 and 3.7 µm for 3, 5 and 7 µm at 13 mm).
 - **Same muons everywhere**: a sample has the same muons in every candidate, so differences between
   candidates are not due to the choice of muons.
+- **Hits on the tracks**: at 100 GeV, 89° and 13 mm, a track has all six vertex hits in 85% of the events
+  with 3 µm, in 39% with 5 µm and in 21% with 7 µm. The hits are there, but the pattern recognition leaves
+  them out.
 - **Evaluators**: tested on toy tracks with a known resolution, with tails, with several tracks for one
   muon, and with lost tracks.
 
@@ -72,28 +81,46 @@ k4opt study show runs/vertex
 ```
 
 The scan has 56 simulations (4 radii × 14 samples) and 168 reconstructions. It took 28 minutes with 32
-workers and needs 2 GB of disk.
+workers and needs 2 GB of disk. A simulation needs up to 2 GB of memory.
 
 ## Results
 
-To read them:
+The impact-parameter resolution at 89°, from 1000 muons each, with an uncertainty of about 3%:
 
-- **Do not use the two terms of the fit as the answer.** The formula does not describe these tracks: its
-  chi-square per degree of freedom is between 8 and 46, and around 10 GeV the measured impact-parameter
+| | 13 mm, 3 µm (CLD) | 20 mm, 3 µm | 13 mm, 7 µm | 20 mm, 7 µm |
+| --- | ---: | ---: | ---: | ---: |
+| at 1 GeV | 15.4 µm | 21.5 µm | 16.5 µm | 23.6 µm |
+| at 100 GeV | 1.74 µm | 1.76 µm | 3.75 µm | 3.78 µm |
+
+- **At 1 GeV the radius decides:** moving the layer from 13 to 20 mm costs 40%, the worse pixels 8%.
+- **At 100 GeV the pixels decide:** the radius makes no difference within the uncertainties. The
+  candidates with 3 µm that are listed as the best ones differ only by chance there.
+- **The momentum resolution** at 89° shows no clear trend with either parameter.
+- **The efficiency** is 100% in every candidate. A track counts even with few vertex hits, so this says
+  nothing about the choice, and single muons without background are too easy for that question.
+
+What these numbers do not say:
+
+- **The loss with worse pixels is partly the pattern recognition.** With all six vertex hits, the tracks at
+  100 GeV have 3.1 µm instead of 3.7 µm for pixels of 7 µm. A tracking tuned for each resolution would lose less.
+- **Do not use the momentum resolution at 30°.** It improves from 5 to 50 GeV by a third, and the tracks are
+  up to five times further off than the uncertainty of the fit says. The reconstruction has a problem
+  there that is not understood.
+- **Do not use the two terms of the fit as the answer.** The formula does not describe the impact
+  parameter: its chi-square per degree of freedom is between 8 and 46, and around 10 GeV the measured
   resolution is up to 48% worse than the fitted curve. Compare the resolution at each momentum; the page
   of a candidate lists all of them.
-- At 1 GeV the radius matters more, at 100 GeV the resolution of the pixels.
-- At 100 GeV and 89° the radius makes no difference within the uncertainties, which are about 3% of each
-  value.
-- Every muon has a track in every candidate, so the efficiency says nothing about the choice. Single
-  muons without background are too easy for that question.
-- At 30° the momentum resolution does not follow the formula at all: the term of the hits comes out as 0.
+- **The impact parameter is shifted** by about 1 µm at 89°. The resolution is the width, which leaves
+  a shift out.
 
 ## Open questions for tracking experts
 
-1. Should the thickness of the ladders change with their radius or with the pixels?
-2. Which background has to be added before the efficiency and the pattern recognition say something about
+1. Which cuts of the conformal tracking have to follow the resolution of the pixels?
+2. Why does the momentum resolution at 30° improve with momentum, and where does the shift of the
+   impact parameter come from?
+3. Should the thickness of the ladders change with their radius or with the pixels?
+4. Which background has to be added before the efficiency and the pattern recognition say something about
    the radius? The beam-induced background is what limits the radius in the first place.
-3. Which physics quantity should decide between the candidates: the tagging of b and c jets, or the
+5. Which physics quantity should decide between the candidates: the tagging of b and c jets, or the
    lifetime resolution of a benchmark channel?
-4. Should the outer double layers move too, so that the spacing stays even?
+6. Should the outer double layers move too, so that the spacing stays even?
