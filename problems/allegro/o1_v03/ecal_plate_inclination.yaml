@@ -1,88 +1,69 @@
 # ALLEGRO ECAL barrel: energy resolution for photons as a function of the inclination of the
 # absorber plates (see studies/allegro/o1_v03/ecal_plate_inclination/README.md).
+#
+# The inclination cannot be changed alone: the number of plates and the length of the readout
+# layers have to be adapted to it. The inner and outer radius and the thickness of the absorbers and
+# of the readout electrodes (PCB) stay as in ALLEGRO o1_v03.
 
-schema_version: k4opt.problem/v1alpha1
-name: allegro-ecal-plate-inclination
+k4opt: 1
+title: Energy resolution of the ALLEGRO ECAL barrel against the inclination of its plates
+description: >-
+  How does the energy resolution for photons from 1 to 150 GeV change with the inclination of the
+  absorber plates? The number of plates and their length change with it.
+topics: [calorimetry, energy resolution]
 
 geometry:
-  file: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
-  description: >-
-    The inclination cannot be changed alone: the number of plates and the length of the readout
-    layers have to be adapted to it. The inner and outer radius and the thickness of the absorbers
-    and of the readout electrodes (PCB) stay as in ALLEGRO o1_v03.
-  changes:
-    - title: Number of plates
-      description: >-
-        As many plates as keep the liquid-argon gap at the inner radius close to nominal, rounded to
-        an even number because the readout merges modules in pairs. Larger inclinations have fewer
-        plates.
-      set:
-        # 0.1 + 0.1 + 1.2 mm are Steel_thickness, Glue_thickness and readout_thickness, which the
-        # XML defines after this constant
-        ECalBarrelNumPlanes: 2*round(pi/asin((Pb_thickness + 0.1*mm + 0.1*mm + Sensitive_thickness + 1.2*mm)/(2*EMBarrel_rmin*cos(InclinationAngle)))/2)
-    - title: Liquid-argon gap
-      description: >-
-        The gap that this number of plates leaves. At the inner radius it is approximately the nominal
-        1.246 mm on each side of the electrode (calculated: within 3 µm per side for 35° to
-        60°); it widens towards the outer radius.
-      set:
-        # both sides together
-        EM_barrel.active.thickness: 2*EMBarrel_rmin*cos(InclinationAngle)*sin(pi/ECalBarrelNumPlanes) - Pb_thickness - Steel_thickness - Glue_thickness - readout_thickness
-    - title: Readout layers
-      description: >-
-        The plate length changes with the inclination. Each of the 11 layers keeps its nominal share
-        of it.
-      set:
-        # nominal lengths in cm, from the XML of o1_v03; they add up to 57.39372 cm, the plate length
-        # at 50.18 deg (layer 11 without the 0.1 um the XML takes off it)
-        EM_barrel.layers.layer[1].thickness: planeLength*2.33596/57.39372
-        EM_barrel.layers.layer[2].thickness: planeLength*4.75685/57.39372
-        EM_barrel.layers.layer[3].thickness: planeLength*4.89843/57.39372
-        EM_barrel.layers.layer[4].thickness: planeLength*5.04000/57.39372
-        EM_barrel.layers.layer[5].thickness: planeLength*5.20989/57.39372
-        EM_barrel.layers.layer[6].thickness: planeLength*5.36562/57.39372
-        EM_barrel.layers.layer[7].thickness: planeLength*5.54966/57.39372
-        EM_barrel.layers.layer[8].thickness: planeLength*5.73371/57.39372
-        EM_barrel.layers.layer[9].thickness: planeLength*5.94607/57.39372
-        EM_barrel.layers.layer[10].thickness: planeLength*6.15843/57.39372
-        EM_barrel.layers.layer[11].thickness: planeLength*6.39910/57.39372
-    - title: Energy recorded in absorbers and PCB
-      description: >-
-        Needed to measure each layer's sampling fraction; does not depend on the inclination.
-        Materials and dimensions stay the same, but the absorbers and the PCB are split by layer,
-        which slightly changes the Geant4 steps.
-      set:
-        EM_barrel.passive.inner.sensitive: true
-        EM_barrel.passive.innerMax.sensitive: true
-        EM_barrel.passive.glue.sensitive: true
-        EM_barrel.passive.outer.sensitive: true
-        EM_barrel.readout.sensitive: true
+  use: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
+  with:
+    # Number of plates: as many as keep the liquid-argon gap at the inner radius close to nominal,
+    # rounded to an even number because the readout merges modules in pairs. 0.1 + 0.1 + 1.2 mm are
+    # Steel_thickness, Glue_thickness and readout_thickness, which the XML defines after this constant.
+    ECalBarrelNumPlanes: 2*round(pi/asin((Pb_thickness + 0.1*mm + 0.1*mm + Sensitive_thickness + 1.2*mm)/(2*EMBarrel_rmin*cos(InclinationAngle)))/2)
+    # Liquid-argon gap, both sides of the electrode together: at the inner radius about the nominal
+    # 1.246 mm on each side (within 3 um per side for 35 to 60 deg); it widens towards the outside.
+    EM_barrel.active.thickness: 2*EMBarrel_rmin*cos(InclinationAngle)*sin(pi/ECalBarrelNumPlanes) - Pb_thickness - Steel_thickness - Glue_thickness - readout_thickness
+    # Readout layers: each of the 11 keeps its nominal share of the plate length (cm, from the XML
+    # of o1_v03; they add up to 57.39372 cm, the plate length at 50.18 deg).
+    EM_barrel.layers.layer[1].thickness: planeLength*2.33596/57.39372
+    EM_barrel.layers.layer[2].thickness: planeLength*4.75685/57.39372
+    EM_barrel.layers.layer[3].thickness: planeLength*4.89843/57.39372
+    EM_barrel.layers.layer[4].thickness: planeLength*5.04000/57.39372
+    EM_barrel.layers.layer[5].thickness: planeLength*5.20989/57.39372
+    EM_barrel.layers.layer[6].thickness: planeLength*5.36562/57.39372
+    EM_barrel.layers.layer[7].thickness: planeLength*5.54966/57.39372
+    EM_barrel.layers.layer[8].thickness: planeLength*5.73371/57.39372
+    EM_barrel.layers.layer[9].thickness: planeLength*5.94607/57.39372
+    EM_barrel.layers.layer[10].thickness: planeLength*6.15843/57.39372
+    EM_barrel.layers.layer[11].thickness: planeLength*6.39910/57.39372
+    # Energy recorded in absorbers and PCB, to measure the sampling fraction of each layer. The
+    # absorbers and the PCB are split by layer, which slightly changes the Geant4 steps.
+    EM_barrel.passive.inner.sensitive: "true"
+    EM_barrel.passive.innerMax.sensitive: "true"
+    EM_barrel.passive.glue.sensitive: "true"
+    EM_barrel.passive.outer.sensitive: "true"
+    EM_barrel.readout.sensitive: "true"
+simulation:
+  with: {physics.list: FTFP_BERT}
 
 parameters:
-  ecal_plate_inclination: {title: ECAL absorber inclination, type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
+  ecal_plate_inclination: {sets: geometry.InclinationAngle, title: ECAL absorber inclination, value: 50.18 deg}
 
 samples:
   # from soft photons to energies near the FCC-ee beam energies; uniform in phi, so that every
   # position relative to the plates is hit, and within 5 deg of theta = 90 deg
   photons:
-    title: Photons
-    generation:
-      particle: gamma
-      energy: {values: [1, 2, 5, 10, 20, 50, 100, 150], unit: GeV}
-      direction: {distribution: uniform, theta: [85, 95], phi: [0, 360], unit: deg}
-    simulation: {physics.list: FTFP_BERT}
+    particle: gamma
+    energy: [1 GeV, 2 GeV, 5 GeV, 10 GeV, 20 GeV, 50 GeV, 100 GeV, 150 GeV]
+    theta: {min: 85 deg, max: 95 deg}
+    phi: {min: 0 deg, max: 360 deg}
+    distribution: uniform
 
-evaluators:
-  # builds each candidate's geometry, checks the ECAL barrel for overlaps, and reports the number of
-  # plates and the plate length it got
-  geometry.check:
-    implementation: evaluators/geometry/dd4hep_check.py:GeometryCheck
-    required: true
-    settings: {overlaps_in: ECalBarrel, quantities: {InclinationAngle: deg, ECalBarrelNumPlanes: "1", planeLength: mm}}
-
+measurements:
+  # builds each candidate's detector, checks the ECAL barrel for overlaps, and reports the number
+  # of plates and their length
+  geometry:
+    use: measurements/geometry/geometry_check.py:PlateGeometry
   # all energies: per-layer calibration, resolution at each energy, stochastic and constant term
-  calo.energy_resolution:
-    implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
-    collections: {hits: ECalBarrelModuleThetaMerged}
-    inputs:
-      energies: {samples: [photons]}
+  resolution:
+    use: measurements/calorimetry/energy_resolution.py:EnergyResolution
+    with: {energies: photons, hits: ECalBarrelModuleThetaMerged}

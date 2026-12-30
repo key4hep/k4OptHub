@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dd4hep_geometry import out_of_range  # beside its evaluator, loaded by k4opt (conftest)
+from dd4hep_geometry import out_of_range  # beside its measurement, loaded by k4opt (conftest)
 
 RANGES = {"system": (0, 15), "module": (0, 2047), "layer": (0, 255)}
 

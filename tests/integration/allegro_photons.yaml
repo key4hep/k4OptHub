@@ -1,30 +1,10 @@
-# The evaluators on a real detector: ALLEGRO o1_v03 with its absorbers read out, photons of three low
-# energies. For the tests only.
-schema_version: k4opt.problem/v1alpha1
-geometry:
-  file: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
-  changes:
-    - title: Energy recorded in absorbers and PCB
-      set:
-        EM_barrel.passive.inner.sensitive: true
-        EM_barrel.passive.innerMax.sensitive: true
-        EM_barrel.passive.glue.sensitive: true
-        EM_barrel.passive.outer.sensitive: true
-        EM_barrel.readout.sensitive: true
-parameters:
-  inclination: {type: continuous, unit: deg, default: 50.18, targets: {geometry: InclinationAngle}}
+# The measurements on ALLEGRO o1_v03 at its nominal inclination, with few photons at three energies:
+# what tests/integration/test_allegro.py runs.
+
+k4opt: 1
+title: ALLEGRO photons at three energies, for a test
+include: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 samples:
-  photons:
-    generation:
-      particle: gamma
-      energy: {values: [1, 2, 5], unit: GeV}
-      direction: {distribution: uniform, theta: [85, 95], phi: [0, 360], unit: deg}
-    simulation: {physics.list: FTFP_BERT}
-evaluators:
-  geometry.check:
-    implementation: evaluators/geometry/dd4hep_check.py:GeometryCheck
-    settings: {overlaps_in: ECalBarrel, quantities: {ECalBarrelNumPlanes: "1"}, sampling: 1000}
-  calo.energy_resolution:
-    implementation: evaluators/calorimetry/energy_resolution.py:EnergyResolution
-    collections: {hits: ECalBarrelModuleThetaMerged}
-    inputs: {energies: {samples: [photons]}}
+  photons: {energy: [1 GeV, 2 GeV, 5 GeV]}
+seed: 1
+events_per_point: 100

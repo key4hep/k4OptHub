@@ -47,12 +47,12 @@ from its layers.)
 **Smaller inclinations cannot be simulated with this readout.** Below about 31.4° the ECAL needs
 more than 2048 plates, and the readout numbers them in an 11-bit field (`module:11`): at 20°
 (2254 plates) and 30° (2078) the plate numbers do not fit, and Geant4 refuses the geometry when
-the simulation starts. `geometry.check` reports such a candidate as invalid. Studying them needs
+the simulation starts. The measurement `geometry` reports such a candidate as invalid. Studying them needs
 a wider `module` field in k4geo.
 
 **Above about 55° the plates do not fit into the cryostat.** The space between two plates widens with
 the inclination, and its outer corners reach further out than the plates: 2.6 mm at 50.18°, 2.9 mm
-at 55° and 3.4 mm at 60°, where the liquid-argon bath leaves 3 mm. At 60° `geometry.check` therefore
+at 55° and 3.4 mm at 60°, where the liquid-argon bath leaves 3 mm. At 60° the measurement `geometry` therefore
 finds overlaps and the candidate is invalid. Studying larger inclinations needs a larger
 `safeMargin` in k4geo.
 
@@ -84,7 +84,7 @@ per layer**: no electronic noise, no clustering (all ECAL barrel cells are summe
 correction for the energy lost in front of the calorimeter. It is not the resolution of the
 ALLEGRO reconstruction.
 
-Each candidate is also checked (`geometry.check`): no overlaps in the ECAL barrel, and every plate
+Each candidate is also checked (the measurement `geometry`): no overlaps in the ECAL barrel, and every plate
 number fits the readout's cell ID; otherwise the candidate is invalid.
 
 ## Checks done so far
@@ -111,7 +111,7 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
   corrected for).
 - **Every inclination simulates**: five 50 GeV photons at each of the six angles; every hit's
   plate number is below the geometry's number of plates and within the readout's 11 bits.
-- **Evaluators**: tested on toy calorimeters with known resolution. Over 200 toy experiments with
+- **Measurements**: tested on toy calorimeters with known resolution. Over 200 toy experiments with
   the scan's energies and numbers of events, a and c are right on average and scatter about 10%
   more than their quoted uncertainties. The layer energies
   agree exactly with an independent extraction of the same files.
@@ -120,9 +120,8 @@ number fits the readout's cell ID; otherwise the candidate is invalid.
 
 ```bash
 source setup.sh
-k4opt explain  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
-k4opt optimize studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8 --output runs/scan
-k4opt study show runs/scan
+k4opt explain studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
+k4opt run     studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8
 ```
 
 Choose `--workers` by the memory of your machine: a simulation needs up to about 8.5 GB, so 8 workers
@@ -150,15 +149,15 @@ photons than these results, so it agrees within the uncertainties, not digit by 
   from a geometry with overlaps.
 
 The smoke study (`smoke.yaml`: the nominal 50.18°, 100 photons per energy) runs the whole chain in
-about 16 minutes on 8 cores and gives, as a check of the workflow and not a measurement:
+about 16 minutes with 4 workers and gave, as a check of the workflow and not a measurement:
 
 | | smoke study (100 γ per energy) |
 | --- | --- |
-| stochastic term a | 8.1 ± 0.5 % √GeV |
-| constant term c | 0.2 ± 0.3 % |
-| σ/E at 10 / 45.6 / 100 GeV | 2.59 / 1.23 / 0.85 % |
-| response | 0.95–0.97 |
-| fit χ² / ndf | 1.3 / 6 |
+| stochastic term a | 6.9 ± 0.6 % √GeV |
+| constant term c | 0.78 ± 0.16 % |
+| σ/E at 10 / 45.6 / 100 GeV | 2.31 / 1.28 / 1.04 % |
+| response | 0.96–0.97 |
+| fit χ² / ndf | 2.0 / 6 |
 
 ## Open questions for ALLEGRO calorimeter experts
 

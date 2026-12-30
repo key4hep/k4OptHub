@@ -1,29 +1,18 @@
 # The inclination scan, around ALLEGRO's nominal 50.18 deg. Below about 31.4 deg the ECAL needs
-# more than 2048 plates, more than its readout's module field (11 bits) can number: 20 and 30 deg
-# cannot be simulated. Above about 55 deg the liquid argon between the plates sticks out of its bath:
-# 60 deg is invalid. The scan takes 8 to 10 hours with 8 workers and 330 GB of disk; each of the 48
-# simulations needs up to 8.5 GB of memory.
+# more than 2048 plates, more than its readout's module field (11 bits) can number. Above about
+# 55 deg the liquid argon between the plates sticks out of its bath: 60 deg is invalid. The scan takes
+# 8 to 10 hours with 8 workers and 330 GB of disk; each of the 48 simulations needs up to 8.5 GB of
+# memory.
 #
-#   k4opt explain   studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
-#   k4opt optimize  studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8 --output runs/scan
+#   k4opt explain studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
+#   k4opt run     studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml --workers 8
 
-schema_version: k4opt.study/v1alpha1
+k4opt: 1
 title: Energy resolution of the ALLEGRO ECAL for different plate inclinations
-description: >-
-  How does the energy resolution for photons from 1 to 150 GeV change with the inclination of the
-  absorber plates? The number of plates and their length change with it.
-topics: [calorimetry, energy resolution]
 authors: [Joshua Falco Beirer]
-
 problem: problems/allegro/o1_v03/ecal_plate_inclination.yaml
 seed: 2026
-events: 2000  # of each energy
+events_per_point: 2000
 
-optimization:
-  parameters:
-    ecal_plate_inclination: {values: [35, 40, 45, 50, 50.18, 60]}
-  # both terms are reported for every angle; no single "best" angle is chosen from them
-  objectives:
-    - {evaluator: calo.energy_resolution, metric: stochastic_term, direction: minimize}
-    - {evaluator: calo.energy_resolution, metric: constant_term, direction: minimize}
-  strategy: {name: grid}
+# both terms are reported for every angle; no single best angle is chosen from them
+scan: {ecal_plate_inclination: [35 deg, 40 deg, 45 deg, 50 deg, 50.18 deg, 60 deg]}

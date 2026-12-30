@@ -1,11 +1,11 @@
 # Contributing to k4OptHub
 
-The contribution guide is part of the k4Opt documentation:
-
-- [Your first contribution](https://key4hep.github.io/k4Opt/hub/contribute/first-contribution/): from a fork to a pull request.
-- [Add a study](https://key4hep.github.io/k4Opt/hub/contribute/add-a-study/): what a study contains and what its README says.
-- [Add an evaluator](https://key4hep.github.io/k4Opt/hub/contribute/add-an-evaluator/): measurements others can reuse.
-- [Validation](https://key4hep.github.io/k4Opt/hub/contribute/validation/) and [review](https://key4hep.github.io/k4Opt/hub/contribute/review/).
-
-What study READMEs and evaluators say of themselves is shown in the
-[Hub of k4Opt Studio](https://k4opt-dashboard.app.cern.ch/?hub), soon after it is merged.
+1. Fork the repository, and `source setup.sh` in your clone on a machine with CVMFS.
+2. Add your study as a directory of `studies/`: its study files and a `README.md` that says the
+   question, what was measured, what to trust of the numbers, and how to run it.
+3. A measurement of your own goes into `measurements/`, with a Markdown file of the same name beside
+   it: what it measures, how, and a section `## Applicability` for which detectors. Give each setting
+   and metric a text: `k4opt describe FILE.py:CLASS` shows them.
+4. `python -m pytest tests` checks that every study is planned by k4opt and every measurement says
+   what it is, without the Key4hep stack. `k4opt check STUDY` opens the detector and the files.
+5. Open a pull request.
