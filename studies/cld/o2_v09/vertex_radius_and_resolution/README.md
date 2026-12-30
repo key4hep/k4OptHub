@@ -66,7 +66,7 @@ in φ: 1000 of each. They are simulated with ddsim and reconstructed with the tr
 - **Same muons everywhere**: a sample has the same muons in every candidate, so differences between
   candidates are not due to the choice of muons.
 - **Hits on the tracks**: at 100 GeV, 89° and 13 mm, a track has all six vertex hits in 85% of the events
-  with 3 µm, in 39% with 5 µm and in 21% with 7 µm. In 6% of the events the muon misses a layer; the
+  with 3 µm, in 39% with 5 µm and in 21% with 7 µm. In 5% of the events the muon misses a layer; the
   other hits are there, but the pattern recognition leaves them out.
 - **Evaluators**: tested on toy tracks with a known resolution, with tails, with several tracks for one
   muon, and with lost tracks.
@@ -101,11 +101,13 @@ The impact-parameter resolution at 89°, from 1000 muons each, with an uncertain
 
 What these numbers do not say:
 
-- **The loss with worse pixels is partly the pattern recognition.** With all six vertex hits, the tracks at
-  100 GeV have 3.1 µm instead of 3.7 µm for pixels of 7 µm. A tracking tuned for each resolution would lose less.
-- **Do not use the impact parameter at 30° at 1 and 2 GeV.** Worse pixels seem to improve it there (47 µm
-  with 3 µm, 44 µm with 7 µm at 1 GeV and 13 mm), because the tracking leaves out the hit closest to the beam:
-  with 3 µm pixels, only 45% of the tracks at 1 GeV have it, with 7 µm pixels 77%.
+- **The loss with worse pixels is partly the pattern recognition.** With all six vertex hits, the tracks
+  at 100 GeV have 3.1 µm instead of 3.7 µm for pixels of 7 µm. They are only 21% of the tracks, perhaps
+  those with small errors, so a better tracking would probably gain less than that.
+- **Do not use the impact parameter at 30° at 1 and 2 GeV.** At 1 GeV, worse pixels seem to improve it
+  (47 µm with 3 µm, 44 µm with 7 µm at 13 mm), because the tracking leaves out the hit closest to the
+  beam: with 3 µm pixels, only 45% of the tracks at 1 GeV have it, with 7 µm pixels 77%. At 89° and 1
+  GeV the same happens to a lesser extent: 85% of the tracks have the hit.
 - **Do not use the momentum resolution at 30°.** It improves from 5 to 50 GeV by a third, and the tracks are
   up to five times further off than the uncertainty of the fit says. The reconstruction has a problem
   there that is not understood.
