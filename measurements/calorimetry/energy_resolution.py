@@ -6,14 +6,7 @@ from __future__ import annotations
 import json
 
 import numpy as np
-from k4opt.evaluation import (
-    Collection,
-    Evaluator,
-    Events,
-    Result,
-    Setting,
-    Value,
-)
+from k4opt import Artifact, Collection, Events, Measurement, Metric, Setting, Value
 
 import calo_layers
 import resolution_fit
@@ -77,65 +70,68 @@ def distribution(ratio: np.ndarray, bins: int = 100) -> dict[str, list[float]]:
     return {"edges": edges.tolist(), "counts": counts.tolist()}
 
 
-class EnergyResolution(Evaluator):
-    energies = Events(
-        "simulation",
-        many=True,
-        hits="SimCalorimeterHit",
-        particles=Collection("MCParticle", default="MCParticles"),
-    )
-    layer_field: str = "layer"
-    active_field: str = "type"
-    active_value: int = 0
-    calibration_energies: tuple[float, ...] = Setting((), unit="GeV", above=0)  # none: all
-    reference_energies: tuple[float, ...] = Setting((10.0, 45.6, 100.0), unit="GeV", above=0)
-    window: float = Setting(2.0, above=0.5)
-    bootstrap: int = Setting(200, min=20)
-    min_events: int = Setting(50, min=10)
-    metrics = {
-        "stochastic_term": "% sqrt(GeV)",
-        "constant_term": "%",
-        "stochastic_constant_correlation": "1",
-        "fit_chi2_per_ndf": "1",
-        "sampling_fraction": "1",
-        "linearity": "1",
-    }
-    artifacts = ("summary",)
+MIN_EVENTS = 50
+"""Events at least in each half of a sample."""
 
-    def extra_metrics(self):
-        """sigma/E from the fit at each reference energy: resolution_at_10gev, ..."""
-        names = [f"resolution_at_{energy_label(e)}" for e in self.reference_energies]
-        alike = [
-            f"{e} ({name})"
-            for name, e in zip(names, self.reference_energies, strict=True)
-            if names.count(name) > 1
-        ]
-        if alike:
-            self.reject(
-                f"reference_energies {', '.join(alike)} name the same metric: give each energy once"
-            )
-        return dict.fromkeys(names, "%")
+
+class EnergyResolution(Measurement):
+    """sigma/E = sqrt(a^2/E + c^2) of single particles, from samples at three energies or more."""
+
+    hits = Collection("SimCalorimeterHit")
+    particles = Collection("MCParticle", default="MCParticles")
+    # half of the events of each sample calibrate, the other half measure
+    energies = Events(
+        "simulation", hits, particles, along="energy", min_points=3, min_events=2 * MIN_EVENTS
+    )
+    layer_field: str = Setting(
+        text="the field of the cell ID that numbers the layers", default="layer"
+    )
+    active_field: str = Setting(
+        text="the field that tells active from passive cells", default="type"
+    )
+    active_value: int = Setting(text="its value in an active cell", default=0)
+    calibration_energies: list[float] = Setting(
+        "GeV", "the energies whose events calibrate; all if none", default=[]
+    )
+    reference_energies: list[float] = Setting(
+        "GeV", "where the fit says the resolution", default=["10 GeV", "45.6 GeV", "100 GeV"]
+    )
+    window: float = Setting(text="the core, in standard deviations", default=2.0, min=0.5)
+    bootstrap: int = Setting(text="resamplings for the uncertainties", default=200, min=20)
+
+    stochastic_term = Metric("% sqrt(GeV)", "a")
+    constant_term = Metric("%", "c")
+    constant_term_upper_limit = Metric("%", "one-sided 95% upper limit of c")
+    stochastic_constant_correlation = Metric("1", "correlation of a and c")
+    fit_chi2_per_ndf = Metric("1", "chi2 / ndf of the fit")
+    sampling_fraction = Metric("1", "active over all deposited energy")
+    linearity = Metric("1", "the largest deviation of the response from its mean")
+    resolution = Metric("%", "sigma/E of the fit", along="reference_energies")
+    measured_resolution = Metric("%", "sigma/E of the core at each energy", along="energy")
+    response = Metric("1", "E_rec / E at each energy", along="energy")
+    summary = Artifact("all numbers of the fit and of each energy")
 
     def check(self):
-        if len(self.energies) < 3:
-            self.reject(f"{len(self.energies)} energies; the fit of a and c needs at least 3")
-        for sample in self.energies:
-            if sample.count is not None and sample.count // 2 < self.min_events:
-                self.reject(
-                    f"sample {sample.name}: {sample.count} events, fewer than "
-                    f"{2 * self.min_events} (min_events {self.min_events} in each half)"
-                )
+        names = [energy_label(e) for e in self.reference_energies]
+        if len(set(names)) != len(names):
+            raise TypeError("reference_energies name one energy twice")
+        if not isinstance(self.hits, str):
+            raise TypeError("hits takes one collection")
+        given = {round(sample.at("energy", "GeV"), 6) for sample in self.energies}
+        if unknown := sorted(set(self.calibration_energies) - given):
+            listed = ", ".join(f"{e:g} GeV" for e in unknown)
+            raise TypeError(f"calibration_energies {listed} are no energy of a sample")
 
-    def evaluate(self):
+    def measure(self):
         points = self._points()
         energies = np.array([p["energy"] for p in points])
         calibration_energies = set(self.calibration_energies) or set(energies.tolist())
         unknown = calibration_energies - set(energies.tolist())
         if unknown:
-            self.invalid(f"calibration_energies {sorted(unknown)} GeV are no sample's energy")
+            raise ValueError(f"calibration_energies {sorted(unknown)} GeV are no sample's energy")
 
         # even-numbered events calibrate, odd-numbered ones are measured
-        halves = [self._halves(p, self.min_events) for p in points]
+        halves = [self._halves(p, MIN_EVENTS) for p in points]
         layers = self._join_layers(halves, [p["energy"] in calibration_energies for p in points])
         calibration = [
             even
@@ -148,16 +144,19 @@ class EnergyResolution(Evaluator):
         try:
             fractions = calibrate(calibration, layers)
         except ValueError as exc:
-            self.invalid(f"no calibration: {exc}")
+            self.inconclusive(f"no calibration: {exc}")
         ratios, cores = measure(fractions, measurement, energies, self.window)
-        bad = [p["sample"] for p, c in zip(points, cores, strict=True) if not c.converged]
+        bad = [
+            f"{p['energy']:g} GeV" for p, c in zip(points, cores, strict=True) if not c.converged
+        ]
         if bad:
-            self.invalid(f"the core of the E_rec/E distribution did not converge for {bad}")
+            at = ", ".join(bad)
+            self.inconclusive(f"the core of the E_rec/E distribution did not converge at {at}")
         response = np.array([c.mean for c in cores])
         resolution = np.array([c.sigma / c.mean for c in cores])
 
         # the bootstrap: the same again on resampled events, the calibration included
-        rng = np.random.default_rng(self.seed)
+        rng = self.rng
         failed = {"calibration": 0, "core": 0, "fit": 0}
         boot_response, boot_resolution = [], []
         for _ in range(self.bootstrap):
@@ -185,7 +184,7 @@ class EnergyResolution(Evaluator):
         try:
             nominal = resolution_fit.fit(energies, resolution, covariance)
         except ValueError as exc:
-            self.invalid(str(exc))
+            self.inconclusive(str(exc))
         terms = []  # (a, c) of each replica
         for replica in boot_resolution:
             try:
@@ -199,34 +198,50 @@ class EnergyResolution(Evaluator):
         sigma_a, sigma_c = spread(terms)
         correlation = float(np.corrcoef(terms.T)[0, 1])
 
-        # a and c in % (a in % sqrt(GeV)), sigma/E in %
-        values = {
+        # the points in the order of the study, whatever the order of the energies
+        by_position = {p["position"]: i for i, p in enumerate(points)}
+        index = [by_position[n] for n in range(len(self.energies))]
+        summary = self._summary(
+            points, halves, ratios, cores, resolution, uncertainty, layers, fractions,
+            calibration_energies, nominal, (sigma_a, sigma_c, correlation), terms, failed,
+            covariance,
+        )  # fmt: skip
+        path = self.workdir / "summary.json"
+        path.write_text(json.dumps(summary, indent=1), encoding="utf-8")
+        return {
+            # a and c in % (a in % sqrt(GeV)), sigma/E in %
             "stochastic_term": Value(100 * nominal.a, 100 * sigma_a),
             "constant_term": Value(100 * nominal.c, 100 * sigma_c),
+            "constant_term_upper_limit": Value(100 * np.quantile(terms[:, 1], 0.95)),
             "stochastic_constant_correlation": correlation,
             "fit_chi2_per_ndf": nominal.chi2 / max(nominal.ndf, 1),
             "sampling_fraction": active_share(calibration),
             "linearity": Value(linearity(response), spread(linearity(boot_response))),
+            "resolution": {
+                e: Value(
+                    100 * resolution_fit.model(e, nominal.a, nominal.c),
+                    100 * spread(resolution_fit.model(e, *terms.T)),
+                )
+                for e in self.reference_energies
+            },
+            "measured_resolution": {
+                sample: Value(100 * resolution[i], 100 * uncertainty[i])
+                for sample, i in zip(self.energies, index, strict=True)
+            },
+            "response": {
+                sample: Value(response[i], spread(boot_response[:, i]))
+                for sample, i in zip(self.energies, index, strict=True)
+            },
+            "summary": path,
         }
-        for e in self.reference_energies:
-            fitted = resolution_fit.model(e, nominal.a, nominal.c)
-            replicas = resolution_fit.model(e, *terms.T)
-            values[f"resolution_at_{energy_label(e)}"] = Value(100 * fitted, 100 * spread(replicas))
 
-        diagnostics = {}
-        if nominal.c_at_zero:  # c not resolved: its one-sided 95% upper limit
-            limit = np.quantile(terms[:, 1], 0.95)
-            diagnostics["constant_term_upper_limit"] = Value(100 * limit, unit="%")
-        for i, e in enumerate(energies):  # they depend on the problem's samples
-            label = energy_label(e)
-            diagnostics[f"measured_resolution_{label}"] = Value(
-                100 * resolution[i], 100 * uncertainty[i], unit="%"
-            )
-            diagnostics[f"response_{label}"] = Value(
-                response[i], spread(boot_response[:, i]), unit="1"
-            )
-
-        summary = {
+    def _summary(
+        self, points, halves, ratios, cores, resolution, uncertainty, layers, fractions,
+        calibration_energies, nominal, spreads, terms, failed, covariance,
+    ):  # fmt: skip
+        """All numbers of the measurement, for whoever looks at it closer."""
+        sigma_a, sigma_c, correlation = spreads
+        return {
             "measured": "simulation-level single-particle energy resolution, calibrated with "
             "per-layer sampling fractions; no electronic noise, no clustering, no correction "
             "for energy lost before the calorimeter",
@@ -269,9 +284,6 @@ class EnergyResolution(Evaluator):
             "bootstrap": {"requested": self.bootstrap, "used": len(terms), "failed": failed},
             "resolution_covariance": covariance.tolist(),
         }
-        summary_path = self.workdir / "summary.json"
-        summary_path.write_text(json.dumps(summary, indent=1), encoding="utf-8")
-        return Result(values, diagnostics=diagnostics, artifacts={"summary": summary_path})
 
     def _enough(self, requested, failed):
         """Invalid unless 90% of the bootstrap resamplings gave a result: too few events for a
@@ -279,7 +291,7 @@ class EnergyResolution(Evaluator):
         lost = sum(failed.values())
         if lost > 0.1 * requested:
             reasons = ", ".join(f"{n} in the {k}" for k, n in failed.items() if n)
-            self.invalid(
+            self.inconclusive(
                 f"{lost} of {requested} bootstrap resamplings failed ({reasons}): too few events "
                 "for a stable calibration and width"
             )
@@ -288,20 +300,28 @@ class EnergyResolution(Evaluator):
         """Each sample's events, with its one true energy, sorted by energy."""
         points = []
         cells = {k: getattr(self, k) for k in ("layer_field", "active_field", "active_value")}
-        for sample in self.energies:
+        collections = {"hits": self.hits, "particles": self.particles}
+        for position, sample in enumerate(self.energies):
+            if len(sample.files) != 1:
+                raise ValueError(
+                    f"sample {sample.name}: its events are in {len(sample.files)} files"
+                )
             try:
-                data = calo_layers.read(sample.path, sample.collections, cells, sample.count)
+                data = calo_layers.read(sample.files[0], collections, cells, None)
             except ValueError as exc:
-                self.fail(f"sample {sample.name}: {exc}")
+                raise ValueError(f"sample {sample.name}: {exc}") from None
             active, passive, true = data["active"], data["passive"], data["energy"]
             if true.size == 0:
-                self.invalid(f"sample {sample.name} holds no events")
+                self.inconclusive(f"sample {sample.name} holds no events")
             energy = float(np.median(true))
             if np.any(np.abs(true - energy) > 1e-6 * energy):
-                self.invalid(f"sample {sample.name}: its events do not all have one true energy")
+                raise ValueError(
+                    f"sample {sample.name}: its events do not all have one true energy"
+                )
             points.append(
                 {
                     "sample": sample.name,
+                    "position": position,  # the samples of one name differ by their energy
                     "energy": round(energy, 6),
                     "active": active,
                     "passive": passive,
@@ -315,7 +335,7 @@ class EnergyResolution(Evaluator):
         points.sort(key=lambda p: p["energy"])
         energies = [p["energy"] for p in points]
         if len(set(energies)) != len(energies):
-            self.invalid(f"two samples have the same energy: {energies}")
+            raise ValueError(f"two samples have the same energy: {energies}")
         return points
 
     def _join_layers(self, halves, calibrates) -> list[str]:
@@ -332,7 +352,7 @@ class EnergyResolution(Evaluator):
             for k in kinds
         )
         if not np.sum(energy) > 0:
-            self.invalid("no calibration: the calibration events left no energy in the calorimeter")
+            self.inconclusive("no calibration: the calibration events left no energy in it")
         groups = sampling_calibration.layer_groups(energy, reached)
         for part in parts:
             part.update({k: sampling_calibration.joined(part[k], groups) for k in kinds})
@@ -344,8 +364,8 @@ class EnergyResolution(Evaluator):
         even = {k: point[k][0::2] for k in ("active", "passive")}
         odd = {k: point[k][1::2] for k in ("active", "passive")}
         if len(odd["active"]) < minimum or len(even["active"]) < minimum:
-            self.invalid(
-                f"sample {point['sample']}: {len(point['active'])} events, fewer than "
-                f"{2 * minimum} (min_events {minimum} in each half)"
+            self.inconclusive(
+                f"{point['sample']} at {point['energy']:g} GeV: {len(point['active'])} events, "
+                f"fewer than {2 * minimum} ({minimum} in each half)"
             )
         return even, odd

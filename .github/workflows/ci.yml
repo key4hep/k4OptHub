@@ -32,7 +32,7 @@ jobs:
       - run: pre-commit run --all-files --show-diff-on-failure
 
   tests:
-    # the evaluators' tests and the validation of every problem and study, on the Key4hep stack
+    # the measurements' tests and the check of every problem and study, on the Key4hep stack
     # and the pinned k4opt of setup.sh; every night and by hand also the statistical coverage
     # checks and the tests on a real detector (DD4hep, ddsim)
     runs-on: ubuntu-latest

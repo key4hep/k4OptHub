@@ -1,5 +1,5 @@
 """The energy in each longitudinal layer of a sampling calorimeter, event by event, from the hits of
-an EDM4hep file: what the evaluators here that measure layers share."""
+an EDM4hep file: what the measurements here that measure layers share."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def read(path: Path, collections, settings, expected: int | None) -> dict[str, n
     """The events of the file ``path``: the ``active`` and the ``passive`` energy of each layer
     (GeV; events by layers), and the ``energy`` (GeV), ``theta`` and ``phi`` (rad) of the generated
     particle. ``collections`` names the calorimeter's ``hits`` and the generated ``particles``;
-    ``settings`` are those of the evaluators here; ``expected`` is how many events there must be.
+    ``settings`` are those of the measurements here; ``expected`` is how many events there must be.
     The layers go up to the outermost one with a hit in this file.
     Raises ``ValueError`` for a file that does not hold what it should."""
     import uproot
