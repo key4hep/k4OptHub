@@ -8,7 +8,7 @@
   </a>
   <br><br>
   <b>Detector optimization studies and reusable components for the FCC detector concepts</b><br>
-  📖 <a href="https://key4hep.github.io/k4Opt/">Read the docs of k4Opt</a> &nbsp;·&nbsp; ⚙️ <a href="https://github.com/key4hep/k4Opt">k4Opt</a>
+  🔎 <a href="https://k4opt-dashboard.app.cern.ch/?hub">Explore the studies</a> &nbsp;·&nbsp; 📖 <a href="https://key4hep.github.io/k4Opt/">Read the docs of k4Opt</a> &nbsp;·&nbsp; ⚙️ <a href="https://github.com/key4hep/k4Opt">k4Opt</a>
 </p>
 
 <br>
@@ -30,7 +30,8 @@ source setup.sh
 k4opt explain studies/allegro/o1_v03/ecal_plate_inclination/scan.yaml
 ```
 
-Every study's README says what it measures, how long it takes, and how to run it.
+Every study's README says what it measures, how long it takes, and how to run it. To find one:
+[explore the studies](https://k4opt-dashboard.app.cern.ch/?hub).
 [The documentation of k4Opt](https://key4hep.github.io/k4Opt/) explains study files and measurements.
 
 | Directory | Holds |

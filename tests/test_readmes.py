@@ -1,10 +1,8 @@
 """Every k4opt command and YAML block in the READMEs works with the k4opt this repository pins.
-With K4OPTHUB_GUIDES naming the k4OptHub pages of a k4Opt checkout (docs/hub), so do theirs: the
-guides are written for the k4opt k4OptHub pins. Needs no Key4hep stack."""
+Needs no Key4hep stack."""
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 from pathlib import Path
@@ -15,17 +13,12 @@ from k4opt.cli import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDY_READMES = sorted((ROOT / "studies").rglob("README.md"))
-GUIDES = os.environ.get("K4OPTHUB_GUIDES")
-READMES = [
-    ROOT / "README.md",
-    *STUDY_READMES,
-    *(sorted(Path(GUIDES).rglob("*.md")) if GUIDES else []),
-]
+READMES = [ROOT / "README.md", *STUDY_READMES]
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.M | re.S)
 
 
 def name(path: Path) -> str:
-    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+    return str(path.relative_to(ROOT))
 
 
 def blocks(language: str) -> list[tuple[str, str]]:
