@@ -1,0 +1,28 @@
+# The innermost vertex layer at four radii, with three pixel resolutions each. The volume of
+# the vertex detector begins at 13 mm.
+#
+#   k4opt explain   studies/cld/o2_v09/vertex_radius_and_resolution/scan.yaml
+#   k4opt optimize  studies/cld/o2_v09/vertex_radius_and_resolution/scan.yaml --workers 16 --output runs/vertex
+
+schema_version: k4opt.study/v1alpha1
+title: Impact-parameter resolution of CLD for different vertex radii and pixel resolutions
+description: >-
+  How do the radius of the innermost vertex layer and the resolution of its pixels change the
+  impact-parameter resolution, the momentum resolution and the tracking efficiency for muons from 1
+  to 100 GeV?
+topics: [tracking, vertex detector, impact parameter]
+authors: [Joshua Falco Beirer]
+
+problem: problems/cld/o2_v09/vertex_tracking.yaml
+seed: 2026
+events: 1000  # of each momentum and angle
+
+optimization:
+  parameters:
+    vertex_radius: {values: [13, 15, 17, 20]}
+    pixel_resolution: {values: [0.003, 0.005, 0.007]}
+  # at 1 and at 100 GeV; both are reported for every candidate, and no single best one is chosen
+  objectives:
+    - {evaluator: tracks.central, metric: impact_parameter_lowest_momentum, direction: minimize}
+    - {evaluator: tracks.central, metric: impact_parameter_highest_momentum, direction: minimize}
+  strategy: {name: grid}
